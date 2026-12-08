@@ -6,12 +6,17 @@ Static recompilation of **Dragon Quest IX: Sentinels of the Starry Skies**
 
 **You must own the game.** This project does **not** ship any copyrighted code,
 data, or assets: no ROM, BIOS, firmware or generated code. You provide your own
-dump of either the USA or PAL copy of the game.
+dump of the USA, PAL or JP (`YDQJ`, experimental) copy of the game.
 
 The game runs as compiled code from its first instruction, with no interpreter,
 on a recompiled FreeBIOS and a generated firmware.
 
 Feel free to visit DQ9Recompiled's [official Discord server](https://discord.gg/DJe2pXMH7S) if you need any help.
+
+|   |   |
+|:---:|:---:|
+| <img width="3840" height="2160" alt="battle" src="https://github.com/user-attachments/assets/44ba7ca2-5543-4fe5-8efb-a62c6e5a469e" /><br>Single-screen battle UI | <img width="3840" height="2160" alt="battle2" src="https://github.com/user-attachments/assets/e44a6eb4-1882-4b3e-ba49-b50d544cb549" /><br>Minimal when not issuing orders |
+| <img width="1470" height="2112" alt="vertical" src="https://github.com/user-attachments/assets/5730ddef-47ae-4e60-bc19-40c610ed4046" /><br>Variable resolution support (including ultrawide) | <img width="1441" height="2160" alt="qol" src="https://github.com/user-attachments/assets/d89164d5-cb75-4a4f-b6b4-61799045a7f0" /><br>Quality of life options |
 
 ## Features
 
@@ -20,13 +25,21 @@ Feel free to visit DQ9Recompiled's [official Discord server](https://discord.gg/
 * **Unlocked camera rotation**: you can now rotate it freely.
 * **UI size**: optimized text boxes and menus for big windows.
 * **Language**: switch between English, French, German, Italian and Spanish
-  without a restart.
+  without a restart. Japanese is available only with a JP ROM.
+* **Any resolution**: 3D renders at any resolution, including ultrawide.
+* **2nd screen position**: pieces of the secondary screen are drawn on top of
+  the primary one during exploration and battles.
 * **Mouse-friendly menus**: hover to highlight, one click to choose.
 * **60 FPS mode**: Off, Fast or Accurate.
 * **Analog movement**: the left stick walks at any angle.
 * **Skip text**: press B, the right mouse button or double tap to print instantly.
+* **Remappable keyboard**: every keyboard button can be remapped.
+* **Touch buttons**: additional touch buttons with adjustable opacity.
+* **Virtual stylus**: use the touch screen from a controller.
+* **Local DLC**: Sellma's shop and DLC quests work without any external service.
 * **Options**: every option is displayed natively in-game.
-* **Multiplayer**: local wireless over the LAN, and online lobbies with Netplay.
+* **Multiplayer**: local wireless over the LAN, and online lobbies with Netplay,
+  direct STUN connections or, with "Online (relay)", through the relay.
 
 ## Play
 
@@ -35,7 +48,8 @@ Feel free to visit DQ9Recompiled's [official Discord server](https://discord.gg/
 ```
 
 On first launch it asks for your ROM and unpacks it into `assets/<code>` in the
-data folder; your `.nds` can then be moved or deleted.
+data folder; your `.nds` can then be moved or deleted. You can also drag a ROM
+over the executable to extract it.
 
 Settings, saves and the unpacked ROM live in a per-user folder, or
 next to the executable if a `portable.txt` file is there:
@@ -48,6 +62,10 @@ next to the executable if a `portable.txt` file is there:
 
 Logs go to `logs/` next to the executable. On macOS, or if that folder
 cannot be written, they go to `logs/` in the folder above.
+
+At startup the game checks GitHub for a newer release, offered on the title
+screen. To skip that, set `check_for_updates = false` under `[system]` in
+`settings.toml`, or launch with `--no-update-check`.
 
 ### Multiplayer
 

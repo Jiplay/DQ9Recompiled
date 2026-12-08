@@ -77,6 +77,18 @@ int g_grid_hover_x = 0, g_grid_hover_y = 0;
 // the mouse position (0 when none), set by Dq9MouseMenuListPress.
 uint32_t g_list_hover = 0;
 int g_list_hover_x = 0, g_list_hover_y = 0;
+// The widget the last list pen pass ran on, and whether it was the hover.
+uint32_t g_list_pass_widget = 0;
+bool g_list_pass_hover = false;
+// A click on an entry that is not the one touched before (a touchscreen, or
+// a mouse that has not moved since the list opened) is split in two: its
+// frame runs as the hover (it moves the cursor), and the next frame clicks
+// again on the same point, now the cursor (see Dq9MouseMenuListSame).
+// g_list_reclick is the widget, armed in the click's frame and firing in the
+// next one, when 0x0205BD30 also sees the press edge.
+uint32_t g_list_reclick = 0;
+bool g_list_reclick_firing = false;
+int g_list_click_x = 0, g_list_click_y = 0;
 
 // When a choice last ran its pen step (a simple choice list, or a window list
 // such as the priest's): see Dq9ChoiceListActive.
@@ -133,25 +145,82 @@ NDS_TITLE_HOOK void Dq9MouseMenuGridChoose(uint32_t* cpsr) {
 NDS_TITLE_HOOK void Dq9MouseMenuListPress(uint32_t* press, uint32_t* widget) {
     g_list_hover = 0;
     g_choice_seen = std::chrono::steady_clock::now();
+    g_list_pass_widget = *widget;
+    g_list_pass_hover = false;
+    if (g_list_reclick_firing) {
+        g_list_reclick = 0;
+        g_list_reclick_firing = false;
+    }
+    if (g_list_reclick != 0) {
+        const bool mine = g_list_reclick == *widget;
+        if (!mine || !Enabled()) {
+            g_list_reclick = 0;
+        } else {
+            // The click's second frame: a fresh press on the same point.
+            g_list_reclick_firing = true;
+            bus_write_u8(*widget + 0x4Eu, 0u);
+            *press = 1u;
+            return;
+        }
+    }
     if (!Enabled() || *press != 0u) return;
     if (!HoverMoved(*widget, &g_list_hover_x, &g_list_hover_y)) return;
     g_list_hover = *widget;
+    g_list_pass_hover = true;
     *press = 1u;
+}
+
+// Before `cmpeqs r0, r1` at 0x021863DC (Allocate Skill Points): r1 is this
+// frame's pen step result, r0 the last one, r8 the scene (its list widget is
+// r8+0x3C). Both 2 on the Confirm entry opens the prompt: a hover never
+// counts, a click counts as the second tap (the hover put the cursor there).
+NDS_TITLE_HOOK void Dq9MouseMenuSkillConfirm(uint32_t* last, uint32_t* now,
+                                             uint32_t* scene) {
+    if (!Enabled() || *now != 2u || g_list_pass_widget != *scene + 0x3Cu) return;
+    *last = g_list_pass_hover ? 0u : *now;
 }
 
 // At 0x0205BC8C, before the position is loaded: x is at sp+4, y at sp+0.
 NDS_TITLE_HOOK void Dq9MouseMenuListPosition(uint32_t* sp) {
-    if (g_list_hover == 0) return;
+    if (g_list_reclick_firing) {
+        bus_write_u32(*sp + 4u, static_cast<uint32_t>(g_list_click_x));
+        bus_write_u32(*sp + 0u, static_cast<uint32_t>(g_list_click_y));
+        return;
+    }
+    if (g_list_hover == 0) {
+        g_list_click_x = static_cast<int>(bus_read_u32(*sp + 4u));
+        g_list_click_y = static_cast<int>(bus_read_u32(*sp + 0u));
+        return;
+    }
     bus_write_u32(*sp + 4u, static_cast<uint32_t>(g_list_hover_x));
     bus_write_u32(*sp + 0u, static_cast<uint32_t>(g_list_hover_y));
 }
 
 // Before `movne r0, #0` at 0x0205BCC4: Z is set when the entry under the pen
 // is the one touched before, and only then may the press choose it. A click
-// may always choose; the scene still wants it on the cursor entry, and the
-// mouse has put the cursor there.
+// there chooses. A click elsewhere moves the cursor, and the camp menu
+// chooses only when the cursor did not move in the same frame (0x021622EC):
+// that frame runs as the hover (cleaned up by Dq9MouseMenuListDone), and the
+// next one clicks again on the cursor entry.
 NDS_TITLE_HOOK void Dq9MouseMenuListSame(uint32_t* cpsr) {
-    if (Enabled() && g_list_hover == 0) *cpsr |= kCpsrZ;
+    if (!Enabled() || g_list_hover != 0) return;
+    if ((*cpsr & kCpsrZ) != 0u || g_list_reclick_firing) {
+        *cpsr |= kCpsrZ;
+        return;
+    }
+    g_list_hover = g_list_pass_widget;
+    g_list_pass_hover = true;
+    g_list_reclick = g_list_pass_widget;
+}
+
+// Before `cmp r1, #0` at 0x0205BD3C (0x0205BD30, "the press chooses"): r1 is
+// the touch manager's press edge, r0 the widget. The click's second frame
+// has no edge of its own.
+NDS_TITLE_HOOK void Dq9MouseMenuListChoose(uint32_t* widget, uint32_t* edge) {
+    if (!g_list_reclick_firing || *widget != g_list_reclick) return;
+    *edge = 1u;
+    g_list_reclick = 0;
+    g_list_reclick_firing = false;
 }
 
 // Before the `beq` that skips a list's green look (part 3, see
@@ -893,6 +962,50 @@ void NoteTopClick() {
         g_msg_click_at = MsgClock::now();
     }
 }
+
+// The Defeated Monster List (records page, overlay 14 in slot 1) shows the
+// chosen monster on the top screen: its 3D model in a frame with the L and R
+// arrows in its bottom corners (L / R turn the model), and its description,
+// in pages, beside them (Y turns the page, wrapping; A plays one of the
+// model's animations at random). Clicks there press those keys: held on an
+// arrow, L or R while the button stays down; on the model, A; on the
+// description, Y. Top-screen DS pixels.
+struct Rect { int x0, y0, x1, y1; };
+constexpr Rect kListArrowL = {8, 105, 30, 124};
+constexpr Rect kListArrowR = {83, 105, 105, 124};
+constexpr Rect kListModel = {8, 22, 105, 124};
+constexpr Rect kListText = {106, 116, 255, 188};
+constexpr uint32_t kKeyA = 0x001u, kKeyR = 0x100u, kKeyL = 0x200u,
+                   kKeyY = 0x800u;
+
+bool Inside(const Rect& r, int x, int y) {
+    return x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1;
+}
+
+// On the monster list: presses the keys for the top screen's mouse and
+// takes its clicks (true). False elsewhere, the clicks left to the caller.
+bool MonsterListTop(uint32_t* held) {
+    constexpr int kMonsterListOverlay = 14;
+    if (dq9::LoadedOverlay(1) != kMonsterListOverlay || !dq9::RecordsPage())
+        return false;
+    int x = 0, y = 0;
+    if (nds_title_top_drag(&x, &y)) {
+        if (Inside(kListArrowL, x, y)) *held |= kKeyL;
+        else if (Inside(kListArrowR, x, y)) *held |= kKeyR;
+    }
+    if (g_msg_click_seen == g_msg_click_used) return true;
+    g_msg_click_used = g_msg_click_seen;
+    if (MsgClock::now() - g_msg_click_at >= std::chrono::milliseconds(250))
+        return true;
+    nds_title_top_click(&x, &y);
+    // A click quicker than a frame leaves no drag: press the arrow's key
+    // for this frame at least.
+    if (Inside(kListArrowL, x, y)) *held |= kKeyL;
+    else if (Inside(kListArrowR, x, y)) *held |= kKeyR;
+    else if (Inside(kListModel, x, y)) *held |= kKeyA;
+    else if (Inside(kListText, x, y)) *held |= kKeyY;
+    return true;
+}
 }  // namespace
 
 // The church's power-OFF screen: a press there resets to the title
@@ -946,6 +1059,7 @@ NDS_TITLE_HOOK void Dq9MessageTopClick(uint32_t* held) {
         bus_read_u32(messages + 2464u) == 3u && still >= 8 &&
         !dq9::RecordsPage())
         *held |= 1u;  // A
+    if (MonsterListTop(held)) return;
     if (g_msg_click_seen == g_msg_click_used) return;
     g_msg_click_used = g_msg_click_seen;
     if (MsgClock::now() - g_msg_click_at >= std::chrono::milliseconds(250))

@@ -63,6 +63,7 @@ freebios = true
 # english, french, german, italian or spanish (or "preserve" to keep the
 # firmware dump's own). Override per run with NDS_LANGUAGE or --language.
 language = "english"
+# check_for_updates = false  # skip the startup check for a newer release (--no-update-check)
 
 [controls]
 # Face buttons by position, as on a DS: the pad's bottom button is DS B and
@@ -107,7 +108,8 @@ link = "lan"
 enabled = false
 game_name = "DQ9Recompiled"
 # lobby_name = "Marco's world"   # empty: "<your name>'s lobby"
-lobby_url = "ws://dq9.birabittoh.duckdns.org:80"  # port needed: sign-in uses it too (default 8765)
+lobby_url = "ws://dq9.birabittoh.duckdns.org:80"  # required (with the port: sign-in uses it too); unset: no Netplay
+stun_server = "stun.l.google.com:19302"  # Online (direct) STUN server; unset: only Online (relay) is offered
 
 # 64 KiB EEPROM, confirmed from a working emulator save of YDQP (a raw
 # 65,536-byte image starting "DRAGON QUEST IX"). The runner reads and writes
@@ -131,4 +133,4 @@ load_address = 0x02380000
 size = 0x00028fc4
 
 [framework]
-path = "ndsrecomp"
+path = "ext/ndsrecomp"

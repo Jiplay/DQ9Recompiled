@@ -28,17 +28,25 @@ inline int LoadedOverlay(uint32_t slot) {
 // field (mode 0), so overlay 4 only counts as the title's when it was
 // already there in the title's mode: remembered here until it leaves its
 // slot.
+//
+// Resuming a quick save (mode 5) leaves overlay 4 in slot 0 well into the
+// game, until the camp menu or a battle loads another overlay there. The
+// title's own scene, overlay 23 in slot 3, does leave with the fade-out
+// (and engine A's BG1CNT goes back to the field's 0x0004 with it), so the
+// title is also over once slot 3 no longer holds overlay 23.
 inline bool TitleScreen() {
     constexpr uint32_t kMainMode = 0x020F33D8 + 4;
     constexpr uint8_t kTitleMode = 6;
     constexpr int kTitleOverlay = 4;
+    constexpr uint32_t kTitleSceneSlot = 3;
+    constexpr int kTitleSceneOverlay = 23;
     static std::atomic<bool> title_overlay{false};
     const bool overlay = LoadedOverlay(0) == kTitleOverlay;
     if (bus_read_u8(kMainMode) == kTitleMode) {
         title_overlay.store(overlay, std::memory_order_relaxed);
         return true;
     }
-    if (!overlay) {
+    if (!overlay || LoadedOverlay(kTitleSceneSlot) != kTitleSceneOverlay) {
         title_overlay.store(false, std::memory_order_relaxed);
         return false;
     }
@@ -93,6 +101,13 @@ inline bool GameModeRunning() {
 // overlay 17 in slot 2, at 0x0218B5A0; its main object is the word at
 // 0x021D82E0 + 4 (0x0218B5B0). The battle keeps it loaded.
 inline bool FieldLoaded() { return LoadedOverlay(2) == 17; }
+
+// The current map (u16 at 0x020FB3F0) is a grotto floor: maps 40001 to
+// 40096 (0x0201B5C0).
+inline bool InGrotto() {
+    const uint32_t map = bus_read_u16(0x020FB3F0);
+    return map >= 40001u && map <= 40096u;
+}
 
 inline uint32_t FieldObject() {
     const uint32_t field = bus_read_u32(0x021D82E0 + 4);
@@ -153,7 +168,26 @@ inline bool NewGameOpening() { return bus_read_u8(0x020F33D8 + 4) == 2; }
 // with the records overlay still in slot 1, and sets BG1CNT 0x1D00 (BG2
 // 0x1E01, BG3 0x1F0B; BLDCNT 0x0144). The field keeps 0x0004 there after
 // it closes.
+//
+// The Item List and Accolades Earnt (records page > either) load overlay 4
+// in slot 0, the field's overlay 11 back in slot 1, BLDCNT 0x0844. Item
+// List: BG1CNT 0x1C08, BG2 0x1D09 (BG3 0x1E03, then 0x1E02); Accolades:
+// BG1CNT 0x0E00, BG2 0x0F01 (BG3 0x1F0A). The other overlay 4 users have
+// 0x1D00 (Attributes), 0x1D01 (treasure map), the field's 0x0004 (grottoes)
+// and 0x0104 / 0x0105 (title) there.
+inline bool RecordsListPage() {
+    constexpr uint32_t kFieldSlot = 0;
+    constexpr int kListOverlay = 4;
+    constexpr uint32_t kBg1cntA = 0x0400000A;
+    constexpr uint32_t kBg2cntA = 0x0400000C;
+    if (LoadedOverlay(kFieldSlot) != kListOverlay) return false;
+    const uint16_t bg1 = bus_read_u16(kBg1cntA);
+    const uint16_t bg2 = bus_read_u16(kBg2cntA);
+    return (bg1 == 0x1C08 && bg2 == 0x1D09) || (bg1 == 0x0E00 && bg2 == 0x0F01);
+}
+
 inline bool RecordsPage() {
+    if (RecordsListPage()) return true;
     constexpr uint32_t kFieldSlot = 0;
     constexpr uint32_t kMenuSlot = 1;
     constexpr int kRecordsOverlay = 8;
@@ -210,6 +244,8 @@ inline bool CharacterPage() {
 //   * The Krak Pot loads overlay 6 in slot 0, as the Alchenomicon does
 //     (RecordsPage), and sets the same BG1CNT 0x1D00 (BG2 0x1E01, BG3
 //     0x1F0B), but with the field's overlay 11 in slot 1.
+//     Its "try your luck" screen (BG0CNT 0x0000, BG1CNT 0x1D01, BG2 0x1E02, BG3 0x1F0B,
+//     BLDCNT 0x0144) keeps overlay 6 in slot 0.
 //   * "Canvass for guests" turns the wireless on (overlay 31 in slot 4 for
 //     part of it) and sets BG1CNT 0x0F01 (BG0 0x0000, BG2 0x0E0A, BG3
 //     0x0003) for as long as it is up. The field has 0x0004 there, its 2D
@@ -228,6 +264,9 @@ inline bool InnPage() {
     constexpr uint16_t kCanvassBg1 = 0x0F01;
     const uint16_t bg1 = bus_read_u16(kBg1cntA);
     if (bg1 == kKrakPotBg1)
+        return LoadedOverlay(kFieldSlot) == kKrakPotOverlay;
+    if (bg1 == 0x1D01 && bus_read_u16(kBg0cntA) == 0 &&
+        bus_read_u16(0x0400000C) == 0x1E02)
         return LoadedOverlay(kFieldSlot) == kKrakPotOverlay;
     if (bg1 == kCanvassBg1) return bus_read_u16(kBg0cntA) == 0;
     const uint16_t bg3 = bus_read_u16(kBg3cntA);
@@ -268,11 +307,49 @@ inline bool TreasureSearch() {
            bus_read_u16(kBldalphaA) == 0x0709;
 }
 
+// The skill points screen after a level-up in battle: the skill's list on
+// the top LCD, the points menu and the character's stats on the bottom one.
+// It loads overlay 13 in slot 1 (the field's 11 there through the rest of
+// the battle), with overlay 23 in slot 3, while the battle's end message is
+// still up; the screen itself sets engine A's BG1CNT to 0x1D00 (0x1D02
+// before). Engine A then shows only BG1 and the OBJs: no 3D under it.
+inline bool BattleSkillPoints() {
+    constexpr uint32_t kMenuSlot = 1;
+    constexpr int kSkillPointsOverlay = 13;
+    constexpr uint32_t kBg1cntA = 0x0400000A;
+    constexpr uint16_t kPageBg1 = 0x1D00;
+    return LoadedOverlay(kMenuSlot) == kSkillPointsOverlay &&
+           bus_read_u16(kBg1cntA) == kPageBg1;
+}
+
+// The accolade screen after a battle ("<name> is awarded the accolade ..."):
+// a red curtain with the accolade's name in a gold frame, its message box
+// under it, on the top LCD. Overlay 23 (the battle's, slot 3) builds it
+// (0x021EB578): in the battle's layouts, the object's mode +1072 = 2 or 7
+// with flag 8 at +1080, it sets engine A's BG2CNT to screen base 31, char
+// base 1 (0x1F04) and BG3CNT to 23 / 3 (0x170C), then their priorities
+// (BG3 0, BG2 1, BG1 2, BG0 3) and DISPCNT's layers to BG1..BG3 + OBJ.
+// The priority bits are left out of the test: they are set in a later step.
+inline bool BattleAccolade() {
+    constexpr uint32_t kBattleSlot = 3;
+    constexpr int kAccoladeOverlay = 23;
+    constexpr uint32_t kBg2cntA = 0x0400000C;
+    constexpr uint32_t kBg3cntA = 0x0400000E;
+    constexpr uint16_t kNoPriority = 0xFFFC;
+    return LoadedOverlay(kBattleSlot) == kAccoladeOverlay &&
+           (bus_read_u16(kBg2cntA) & kNoPriority) == 0x1F04 &&
+           (bus_read_u16(kBg3cntA) & kNoPriority) == 0x170C;
+}
+
 // Full-screen pages, left as on the DS by the UI size and the camera
 // distance: the battle records pages, the character pages, the inn's and
 // the treasure map.
 inline bool FullScreenPage() {
     return RecordsPage() || CharacterPage() || InnPage() || TreasureMapPage();
 }
+
+// The UI size's scale about the screen centre, 1 = as on the DS
+// (text_box_size.cpp).
+double UiScale();
 
 }  // namespace dq9

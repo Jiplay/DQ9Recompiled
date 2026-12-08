@@ -17,6 +17,7 @@
 //     engine, in a pixel-space pass (field and battle).
 //   * 2D: the message manager in 2D mode and the camp menu draw into the
 //     main engine's text BGs.
+#include <cmath>
 #include <cstdint>
 
 #include "chat_overlay.h"
@@ -64,6 +65,12 @@ double UiScale() {
     if (points <= reference) return 1.0;
     return reference / static_cast<double>(points);
 }
+
+}  // namespace
+
+double dq9::UiScale() { return ::UiScale(); }
+
+namespace {
 
 // The netplay chat drawn over the game follows the same size.
 const bool kChatScale = (nds_chat_overlay_set_scale_source(&UiScale), true);
@@ -268,6 +275,37 @@ NDS_TITLE_HOOK void Dq9StylusArrowPiece() {
     bus_write_u32(kMtxScale, static_cast<uint32_t>(kOne));
 }
 
+namespace {
+// The arrow's length (fx32) from the pointer's own points, for the draw
+// under way; 0 when it keeps the game's.
+int32_t g_arrow_length = 0;
+}  // namespace
+
+// The arrow's points (pixels; y1 is the stacked fifth argument). On a
+// widened view the frontend carries a press beside the DS screen inside it
+// and shortens a drag that would leave it (same direction): the arrow is
+// drawn between the pointer's own points instead, under the pointer.
+NDS_TITLE_HOOK void Dq9StylusArrowPoints(uint32_t* x0, uint32_t* y0,
+                                         uint32_t* x1, uint32_t* sp) {
+    g_arrow_length = 0;
+    int px = 0, py = 0, qx = 0, qy = 0;
+    if (!nds_title_touch_stick_points(&px, &py, &qx, &qy)) return;
+    *x0 = static_cast<uint32_t>(px);
+    *y0 = static_cast<uint32_t>(py);
+    *x1 = static_cast<uint32_t>(qx);
+    bus_write_u32(*sp + 0xA0, static_cast<uint32_t>(qy));
+    g_arrow_length = static_cast<int32_t>(
+        std::lround(std::hypot(double(qx - px), double(qy - py)) * kOne));
+}
+
+// The length the game measured (at [sp], fx32) is from its own points, kept
+// on the screen: the pointer's, unless the arrow is the dead zone's stub
+// (r7 != 0).
+NDS_TITLE_HOOK void Dq9StylusArrowTrueLength(uint32_t* stub, uint32_t* sp) {
+    if (*stub != 0 || g_arrow_length <= 0) return;
+    bus_write_u32(*sp, static_cast<uint32_t>(g_arrow_length));
+}
+
 // The shaft: thinner only, its length still reaches the head.
 NDS_TITLE_HOOK void Dq9StylusArrowShaft() {
     const int32_t k = TextBoxScale();
@@ -349,6 +387,20 @@ NDS_TITLE_HOOK void Dq9WindowLayers() {
     g_choice_drawn = false;
     const double scale = UiScale();
     const int32_t choice_scale = TextBoxScale();
+    // The field walk's stick (no 2D window up, or the treasure search's
+    // HUD): on a widened view it can be pressed anywhere, not only on the
+    // native screen. Not while a 3D choice window is up (Yes/No in the
+    // field's message window): the stick reads the touch 1:1, and the
+    // choice's entries need it mapped back through the window's scale.
+    const bool stick = InGame() && dq9::FieldLoaded() && !dq9::InBattle() &&
+                       !choice &&
+                       (!Window2dShown() || dq9::TreasureSearch());
+    nds_title_set_touch_stick(stick);
+    // With a 2D window up (the camp menu, a message box) a tap beyond the
+    // DS screen counts as one at its nearest edge, so "tap outside the
+    // window to close it" works over the whole wide view.
+    nds_title_set_touch_outside(InGame() && dq9::FieldLoaded() &&
+                                !dq9::InBattle() && !stick);
     if (scale >= 1.0 || !InGame()) {
         nds_gpu2d_set_fixed_size_layers(0, 1.0f, 0, 0);
         nds_title_set_unscaled_touch_rect(0, 0, 0, 0);
@@ -380,4 +432,8 @@ NDS_TITLE_HOOK void Dq9WindowLayers() {
         nds_title_set_touch_unscaled(!Window2dShown() ||
                                      dq9::TreasureSearch());
     }
+    // The treasure search's HUD button (Put Map Away) is drawn scaled over
+    // that stick: a press on it is mapped back through the scale.
+    nds_title_set_touch_ui_hit(InGame() && scale < 1.0 &&
+                               dq9::TreasureSearch());
 }

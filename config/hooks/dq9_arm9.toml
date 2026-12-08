@@ -143,10 +143,16 @@ registers = ["r2"]
 # Text loaded once per session: overlay 17 sets up an arena (0x020E50FC,
 # descriptor at 0x02153680) and has 0x020E5124 reset it and load
 # article_<LG>.nat and strstd_<LG>.nat into two slots at 0x02153694. Every
-# other text table is loaded with the screen or object that uses it. At the
-# main loop's head (0x02000E2C: r0-r3, r12, lr and flags dead), when the
-# language in the context differs from the wanted one, the hook stores the
-# new one and calls 0x020E5124 again with lr = 0x02000E2C.
+# other text table is loaded with the screen or object that uses it. The
+# first hook notes the language of each load. At the boot loop's head
+# (0x02000E2C: r0-r3, r12, lr and flags dead), when the tables are in
+# another language than the wanted one, the hook calls 0x020E5124 again
+# with lr = 0x02000E2C.
+[[hook]]
+address = 0x020E5124      # entry (the session text tables are loaded)
+mode = "arm"
+name = "Dq9SessionTextLoad"
+
 [[hook]]
 address = 0x02000E2C      # mov r0, r7 (main loop head)
 mode = "arm"
@@ -154,6 +160,31 @@ name = "Dq9LanguageReload"
 registers = ["lr"]
 on_true = "jump"
 jump_address = 0x020E5124 # reload the articles and standard strings
+
+# The field, towns and battles run ov17's loop (0x0218B710) instead, which
+# ends its pass with G3_SwapBuffers 0x020D86E0(1, 0), called from
+# 0x0218C7A8 (r10 = the loop's object). The hook, at its second
+# instruction (r0, r1 the arguments, r2 = 0x04000540, r3 and r12 not yet
+# used), calls the game's functions it needs one at a time through a
+# `bx r12` with lr = 0x020D86E4, and puts the registers back after the
+# last: the session text loader, and the requests, heap calls and parse
+# that reload the actions' names (below) and the open camp menu's text.
+[[hook]]
+address = 0x020D86E4      # orr r1, r0, r1, lsl #1 (G3_SwapBuffers)
+mode = "arm"
+name = "Dq9LanguageReloadField"
+registers = ["r0", "r1", "r2", "r3", "r10", "r12", "lr"]
+on_true = "jump"
+jump_address = 0x0200171C # bx r12
+
+# The actions' table (spell and ability names, actdt_a_<LG>.nat), loaded
+# by the field loop's start with 0x02079910(table 0x02108E10, heap): its
+# entry notes the language, which the hook above reloads it in when it
+# changes.
+[[hook]]
+address = 0x02079910      # entry (the actions' table is loaded)
+mode = "arm"
+name = "Dq9ActionTableLoad"
 
 # The title's menu text and logo (str_op_<LG>.bin, bg_up_<LG>.pac),
 # reloaded when the language changes on the title, parse into memory of
@@ -256,6 +287,25 @@ name = "Dq9WindowLayers"
 # pen), the shaft in width only, and shorten the shaft by what the smaller
 # head no longer covers, so the arrow still runs from the press point to
 # the pen. Handler: src/hooks/text_box_size.cpp.
+#
+# On a widened view a press beside the DS screen is taken inside it, and a
+# drag that would leave the screen is shortened (same direction): the
+# arrow's two points (r1, r2 = x0, y0; r3, [sp + 0xA0] = x1, y1, after the
+# prologue) become the pointer's own, so it is drawn under the pointer, in
+# the view's wide part too. The length 0x020968E0 measured from the stored
+# points ([sp], r7 = 0 unless the stub) becomes theirs at the join.
+[[hook]]
+address = 0x02096C50      # mov r6, r0 (after push {r4-r8, lr} ; sub sp, #0x88)
+mode = "arm"
+name = "Dq9StylusArrowPoints"
+registers = ["r1", "r2", "r3", "sp"]
+
+[[hook]]
+address = 0x02096D88      # cmp r7, #0 (after the length, or the stub's)
+mode = "arm"
+name = "Dq9StylusArrowTrueLength"
+registers = ["r7", "sp"]
+
 [[hook]]
 address = 0x02096E18      # sub r0, r3, #0x8000 (ring: after its push)
 mode = "arm"
@@ -326,7 +376,9 @@ registers = ["r0"]
 # mouse position when it has moved (the cursor follows the mouse; nothing is
 # chosen without a press edge), and on a press w+0x4C is always set, so a
 # click on the cursor entry chooses it. The entry under the mouse is the
-# cursor already, so one click chooses it.
+# cursor already, so one click chooses it. A click elsewhere (a touchscreen
+# has no hover) runs as the hover in its frame, and the next frame presses
+# again on the same point, with 0x0205BD30 seeing the press edge too.
 [[hook]]
 address = 0x0205BC70      # cmp r0, #0 (r0 = press edge, r4 = widget)
 mode = "arm"
@@ -350,6 +402,12 @@ address = 0x0205C65C      # b 0x0205C6C4 (cursor moved to the hit, r5 = owner)
 mode = "arm"
 name = "Dq9MouseMenuListDone"
 registers = ["r5"]
+
+[[hook]]
+address = 0x0205BD3C      # cmp r1, #0 (r1 = press edge, r0 = widget)
+mode = "arm"
+name = "Dq9MouseMenuListChoose"
+registers = ["r0", "r1"]
 
 # Mouse-friendly menus, part 4: the simple choice lists ("list B": the
 # Yes/No dialogs). Handler: src/hooks/mouse_menus.cpp.
@@ -736,6 +794,24 @@ address = 0x020AB4C0      # bl 0x02094D7C, after the 0xA0 copy into mgr
 mode = "arm"
 name = "Dq9QuestLoad"
 
+# Last used first: a save writes each character's recent spells, abilities
+# and items to a file of their own next to the save file, and a load brings
+# back what it kept. Handler: src/hooks/recent_commands.cpp.
+[[hook]]
+address = 0x020AA92C      # bl 0x02094D7C, after the quests' copy into the image
+mode = "arm"
+name = "Dq9RecentSave"
+
+[[hook]]
+address = 0x020AB118      # bl 0x02001A40 (0x330 bytes), after the quests' load
+mode = "arm"
+name = "Dq9RecentLoad"
+
+[[hook]]
+address = 0x020AB4D4      # bl 0x02001A40 (0x330 bytes), after the quests' load
+mode = "arm"
+name = "Dq9RecentLoad"
+
 # Gathering spots after a Continue. The spots live in the save (100 words at
 # save + 0x5CDC: countdown, item mask, interval...). When the field starts
 # without a quick save to resume (ov17 0x0218B710 -> 0x0208EA20),
@@ -750,3 +826,224 @@ mode = "arm"
 name = "Dq9KeepGatheringSpots"
 on_true = "jump"
 jump_address = 0x0208EA70 # b 0x0208EBF4
+
+# Japanese release, the font. 0x02042954 loads the two fonts (s7, me) into
+# the boot heap (fi_<f>.bin index + fd_<f>.bin strip, pointers at
+# 0x0210782C / 0x02107834); the hook runs after the second load, before
+# `bl 0x0202F7F8`, and when the cartridge carries the Japanese fonts swaps in
+# copies with their glyphs added. Handler: src/hooks/ja_font.cpp.
+[[hook]]
+address = 0x02042988      # bl 0x0202F7F8 (both fonts loaded)
+mode = "arm"
+name = "Dq9JaFont"
+
+# The glyph searches, linear scans of the font's entries with memcmp
+# (0x02001AEC): 0x020424F4(str, font) -> index or -1, 0x0204255C(str,
+# font) -> entry or 0. Done natively in every mode (the bank then returns).
+# Handler: src/hooks/ja_font.cpp.
+[[hook]]
+address = 0x020424F4      # function entry, before push {r4-r6, lr}
+mode = "arm"
+name = "Dq9GlyphIndex"
+registers = ["r0", "r1"]
+on_true = "return"
+on_false = "continue"
+
+[[hook]]
+address = 0x0204255C      # function entry, before push
+mode = "arm"
+name = "Dq9GlyphEntry"
+registers = ["r0", "r1"]
+on_true = "return"
+on_false = "continue"
+
+# Message windows keep each distinct glyph in one of 128 cells (mgr+0x9B8,
+# 28 bytes each, use counts at mgr+0x17B8), staged through 32 upload slots
+# (bits at mgr+0x2CC, freed once per pass by 0x020439C0); a line's cells are
+# released when it scrolls away (0x0206B62C). The layout pass 0x02067B38,
+# called a few times a frame by 0x02067E68, lays the text out ahead of the
+# printing, one new cell per call:
+#   0x02067CE0  bl  0x02045C10          ; the cell showing this glyph, or -1
+#   0x02067CE4  cmp r0, #0              ; ... -1: 0x020459C8 makes one
+# With all cells taken 0x020459C8 gives cell 0, so every later glyph is drawn
+# as the message's first: Latin text never has 128 different glyphs in view
+# and ahead, a long Japanese message does. When a new cell is needed and no
+# cell or upload slot is free, the hook leaves through the epilogue with
+# nothing changed, and the pass resumes from that glyph on a later call,
+# once the lines above have scrolled away. Handler: src/hooks/ja_font.cpp.
+[[hook]]
+address = 0x02067CE4      # cmp r0, #0 (r0 = cell or -1, r10 = message manager)
+mode = "arm"
+name = "Dq9GlyphCellWait"
+registers = ["r0", "r10"]
+on_true = "jump"
+jump_address = 0x02067E58 # add sp, sp, #0xC ; pop {r4-r11, pc}
+on_false = "continue"
+
+# The message word wrap 0x0206B984 does not break a line at its own start
+# (a space-less Japanese line a little wider than the limit went down a
+# row, under the window). Handler: Dq9WrapAtLineStart, src/hooks/ja_font.cpp.
+[[hook]]
+address = 0x0206BDE8      # bge 0x0206BEA8 (no break; [sp+0x20] = break point's output)
+mode = "arm"
+name = "Dq9WrapAtLineStart"
+registers = ["sp"]
+on_true = "jump"
+jump_address = 0x0206BEA8 # add r11, r11, #1 (the no-break path)
+on_false = "continue"
+
+# Inn guests as live character models. Handler: src/hooks/inn_guests.cpp.
+#
+# The NPC spawner (0x0203D038) builds each inn guest (type 4) as character
+# slot 5, renders it into a sprite (0x0203E908) and frees the slot. Here
+# each guest is built from its own record into its own heap in title RAM
+# (the BuildBegin / BuildEnd pair around the 0x0218F064 call, with
+# BuildHeap in dq9_arm9_ov017.toml), and KeepModel skips the sprite, the
+# capture and the teardown (0x0203D390..0x0203D468): the NPC keeps the
+# character in npc[7], which the NPC code positions and draws. Draw and
+# Step put the guest's slot-5 entries back before its draw and its
+# per-frame animation step. Draw / DrawEnd bracket the guest's draw, during
+# which Material puts its texture page into each material's POLYGON_ATTR.
+[[hook]]
+address = 0x0203D038      # NPC spawner entry (r0 = NPC manager)
+mode = "arm"
+name = "Dq9InnGuestSpawn"
+registers = ["r0"]
+
+[[hook]]
+address = 0x0203D2F8      # mov r0, r4 (args of 0x0218F064(scene, 5, 0x4000))
+mode = "arm"
+name = "Dq9InnGuestBuildBegin"
+
+[[hook]]
+address = 0x0203D30C      # ldr r0, [sp,#0x44] (after the build)
+mode = "arm"
+name = "Dq9InnGuestBuildEnd"
+
+[[hook]]
+address = 0x0203D390      # mov r0, r9 (alloc the guest's sprite)
+mode = "arm"
+name = "Dq9InnGuestKeepModel"
+registers = ["r5", "r7"]
+on_true = "jump"
+jump_address = 0x0203D46C # ldr r0, [sp,#0x40] ; clear flag 0x400000
+
+[[hook]]
+address = 0x020409A0      # ldrsh r4, [r1,#4] (NPC draw, r1 = character)
+mode = "arm"
+name = "Dq9InnGuestDraw"
+registers = ["r1"]
+
+[[hook]]
+address = 0x020409B0      # mov r0, #1 (back from the party draw)
+mode = "arm"
+name = "Dq9InnGuestDrawEnd"
+
+[[hook]]
+address = 0x020B49CC      # ldr r0, =0x293130 (NNS material send, r5 = result)
+mode = "arm"
+name = "Dq9InnGuestMaterial"
+registers = ["r5"]
+
+[[hook]]
+address = 0x020B67C8      # ldr r0, =0x293130 (NNS material send, r4 = result)
+mode = "arm"
+name = "Dq9InnGuestMaterial"
+registers = ["r4"]
+
+[[hook]]
+address = 0x02040C3C      # per-frame NPC update entry (r0 = npc)
+mode = "arm"
+name = "Dq9InnGuestStep"
+registers = ["r0"]
+on_true = "jump"
+jump_address = 0x02052AF8 # character animation step, tail call
+
+[[hook]]
+address = 0x020CA064      # SDK DMA address check (halts for >= 0x08000000)
+mode = "arm"
+name = "Dq9InnGuestDmaCheck"
+registers = ["r0", "r1", "r2", "r3"]
+on_true = "return"
+
+[[hook]]
+address = 0x020C9BF0      # OS_Terminate (halt loop) entry
+mode = "arm"
+name = "Dq9TerminateLog"
+registers = ["lr"]
+
+# The camp menu's Options pages in parts (src/hooks/camp_options.cpp). The
+# window list's step 0x0205D0F0 copies the list widget's page and page count
+# into the window's page indicator every frame (0x0205043C, 0x02050450); the
+# Misc. list is one page of all its rows to the widget, so a page in parts
+# would read "1/1". The hooks, on those two calls (r0 = the window, r1 = the
+# value), put the part and the number of parts in instead.
+[[hook]]
+address = 0x0205D170      # bl 0x0205043C (r0 = window, r1 = page)
+mode = "arm"
+name = "Dq9CampOptionsIndicatorPage"
+registers = ["r0", "r1"]
+
+[[hook]]
+address = 0x0205D188      # bl 0x02050450 (r0 = window, r1 = page count)
+mode = "arm"
+name = "Dq9CampOptionsIndicatorPages"
+registers = ["r0", "r1"]
+
+# Whole grottoes. Handler: src/hooks/grotto_draw.cpp.
+#
+# 0x02016884 draws a grotto floor (maps 40001..40096) each frame. The field
+# keeps the floor as a 16x16 tile array (field+0x420, 72 bytes a tile: +0
+# the tile kind's model, +0x14 its matrix, +0x3C its position), built once
+# per floor at 0x02019738. The party's tile column r4 and row r5 come from
+# the hero's position (/ 4096 / 8); the tile loop then draws only columns
+# r4-2..r4+2 and rows r5-2..r5+1 (r4-4..r4+4 and r5-4..r5+1 in fire
+# grottoes, environment 5 at sp+0x10), clamped to the array. Fire grottoes
+# then draw lava (tile kind 12) past the floor's top, left and right edges
+# (floor width at sp+0 from field+0x2644, height at field+0x2648), only
+# near the party. The hooks widen every loop to the whole floor.
+[[hook]]
+address = 0x020169B4      # str r9, [sp, #8] (tile loop bounds are set)
+mode = "arm"
+name = "Dq9GrottoDrawAll"
+registers = ["r6", "r7", "r9", "sp"]
+
+[[hook]]
+address = 0x02016B1C      # cmp r5, #4 (party near the top edge?)
+mode = "arm"
+name = "Dq9GrottoLavaTop"
+registers = ["r10", "sp"]
+on_true = "jump"
+jump_address = 0x02016B24 # the top edge's loop
+
+[[hook]]
+address = 0x02016B34      # b 0x02016BC8 (top edge's bounds are set)
+mode = "arm"
+name = "Dq9GrottoLavaTopBounds"
+registers = ["r8", "r11", "sp"]
+
+[[hook]]
+address = 0x02016BD0      # cmp r4, #4 (party near the left edge?)
+mode = "arm"
+name = "Dq9GrottoLavaEdge"
+on_true = "jump"
+jump_address = 0x02016BD8 # the left edge's loop
+
+[[hook]]
+address = 0x02016BE4      # b 0x02016C78 (left edge's bounds are set)
+mode = "arm"
+name = "Dq9GrottoLavaLeftBounds"
+registers = ["r5", "r8", "r11", "sp"]
+
+[[hook]]
+address = 0x02016C88      # cmp r4, r0 (party near the right edge?)
+mode = "arm"
+name = "Dq9GrottoLavaEdge"
+on_true = "jump"
+jump_address = 0x02016C90 # the right edge's loop
+
+[[hook]]
+address = 0x02016C9C      # b 0x02016D30 (right edge's bounds are set)
+mode = "arm"
+name = "Dq9GrottoLavaRightBounds"
+registers = ["r5", "r7", "r9", "sp"]

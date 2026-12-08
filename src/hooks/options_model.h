@@ -71,7 +71,7 @@ inline std::string Slug(const std::string& text) {
 // [options] `key` in the game's language, or `english`.
 inline std::string Text(const std::string& key, const std::string& english) {
     const char* text = dq9::Tr("options", key.c_str(),
-                               bus_read_u8(dq9::kGameTextLanguage));
+                               dq9::TextLanguage());
     return *text ? text : english;
 }
 
@@ -94,6 +94,9 @@ inline bool Hidden(const NdsTitleMenuRow& row) {
     if (row.section == "System") return true;
     // The game has its own volume settings.
     if (row.key == "audio.volume") return true;
+    // The Japanese release has its text in Japanese only (every language's
+    // files hold it).
+    if (row.key == "title.language" && dq9::TextLanguage() == 6u) return true;
     // The Netplay choice is always shown (its description says whether the
     // lobby server is up); the account row only while a sign-in is wanted or
     // held, which `enabled` tells.
@@ -133,7 +136,8 @@ inline bool Locked(const NdsTitleMenuRow& row) {
 //             keyboard (the keys, in two parts: buttons, then the D-pad
 //             and fast-forward),
 //             and the gamepad layout
-//   Quality of life  intros, text speed, quest limit, Zoom, camera rotation
+//   Quality of life  intros, text speed, quest limit, Zoom, last used
+//             spells, abilities and items first, camera rotation
 //   Multipliers  battle damage, EXP, gold and drops
 // Only the category changes: the keys, and so settings.toml, stay as they
 // are. A row not named here (System, or one added later) comes after these
@@ -151,13 +155,18 @@ inline constexpr Placement kLayout[] = {
     {"netplay.enabled", "General"},
     {"netplay.account", "General"},  // only while a sign-in is wanted
     {"discord.activity", "General"},  // only with Discord support
+    {"display.second_screen_size", "Display/Screen layout"},
+    {"title.second_screen_over", "Display/Screen layout"},
+    {"title.map_corner", "Display/Screen layout"},
+    {"title.map_opacity", "Display/Screen layout"},
+    {"title.battle_opacity", "Display/Screen layout"},
+    {"title.battle_stats_pos", "Display/Screen layout"},
     {"display.fullscreen", "Display"},  // hidden on Android: always on
     {"title.fps_mode", "Display"},
     {"title.ui_size", "Display"},
     {"title.camera_mode", "Display"},
     {"display.resolution_scale", "Display"},
     {"display.scaling", "Display"},
-    {"display.second_screen_size", "Display"},
     {"display.show_fps", "Display"},
     {"display.smooth_3d", "Display"},  // never shown: fps_mode owns it
     {"title.mouse_friendly", "Controls/Pointer"},
@@ -177,10 +186,14 @@ inline constexpr Placement kLayout[] = {
     {"input.key_right", "Controls/Keyboard"},
     {"input.key_fast_forward", "Controls/Keyboard"},  // also without the others
     {"input.gamepad_layout", "Controls"},  // hidden with custom bindings
+    {"title.ff_behavior", "Controls"},
+    {"title.ff_speed", "Controls"},
     {"title.skip_intros", "Quality of life"},
     {"title.skip_text", "Quality of life"},
     {"title.unlimited_quests", "Quality of life"},
     {"title.zoom_indoors", "Quality of life"},
+    {"title.whole_grottoes", "Quality of life"},
+    {"title.recent_commands", "Quality of life"},
     {"title.unlock_camera_rotation", "Quality of life"},
     {"title.mult_damage_dealt", "Multipliers"},
     {"title.mult_damage_taken", "Multipliers"},
@@ -202,6 +215,23 @@ inline bool StartsPart(const std::string& key) {
     for (const Placement& place : kLayout)
         if (key == place.key) return place.part;
     return false;
+}
+
+// The Screen layout rows that only matter with 2nd screen pos. set to Over,
+// so they are not shown with Beside (value 0).
+inline bool NeedsOverPosition(const std::string& key) {
+    return key == "title.map_corner" || key == "title.map_opacity" ||
+           key == "title.battle_opacity" || key == "title.battle_stats_pos";
+}
+
+inline bool SecondScreenIsOver(const Model& model,
+                             const std::vector<NdsTitleMenuRow>& rows) {
+    for (const NdsTitleMenuRow& row : rows) {
+        if (row.key != "title.second_screen_over") continue;
+        const auto it = model.pending.find(row.key);
+        return (it != model.pending.end() ? it->second : row.value) != 0;
+    }
+    return true;
 }
 
 // `rows` in the pages' order, with the pages' sections.
@@ -255,7 +285,9 @@ inline std::string ValueText(const Model& model, const NdsTitleMenuRow& row) {
         }
         return std::to_string(value);
     default: {
-        const bool percent = row.key == "display.second_screen_size";
+        const bool percent = row.key == "display.second_screen_size" ||
+                             row.key == "title.map_opacity" ||
+                             row.key == "title.battle_opacity";
         return std::to_string(value) + (percent ? "%" : "");
     }
     }
@@ -299,16 +331,20 @@ inline std::string RowText(const Model& model, const Row& row) {
 }
 
 // The row's description, on one line ("" for Back).
-inline std::string DescriptionText(const Row& row) {
+inline std::string DescriptionText(const Model& model, const Row& row) {
     switch (row.kind) {
     case Row::Kind::Category:
         return Text("d_cat_" + Slug(row.section), "");
     case Row::Kind::Item:
         if (Locked(row.item)) return Text("d_locked_by_host", "Set by the host.");
-        if (IsNetplayToggle(row.item))  // its description is the server's state
+        if (IsNetplayToggle(row.item)) {  // its description is the server's state
+            // Local never contacts the server: no status to show.
+            if (ValueOf(model, row.item) == 0)
+                return Text("d_netplay_enabled", "");
             return Text("d_netplay_enabled", "") + " " +
                    Text("server_status", "Server status:") + " " +
                    Text("server_" + row.item.description, row.item.description);
+        }
         // The keyboard's rows share theirs, but for one with its own.
         if (row.item.type == NdsTitleMenuRowType::Key) {
             const std::string own = Text("d_" + Slug(row.item.key), "");
@@ -321,36 +357,56 @@ inline std::string DescriptionText(const Row& row) {
 }
 
 // `text` in at most `max_lines` lines of `line_chars` characters (a <tag>
-// counts as one).
+// counts as one, a two-byte Shift JIS character of the Japanese text as two:
+// it is twice as wide, and a line may break after it).
 inline std::vector<std::string> Wrap(const std::string& text, size_t line_chars,
                                      size_t max_lines) {
     std::vector<std::string> lines;
-    std::string line;
-    size_t width = 0;
-    size_t pos = 0;
-    while (pos < text.size() && lines.size() < max_lines) {
-        const size_t end = text.find(' ', pos);
-        const std::string word =
-            text.substr(pos, end == std::string::npos ? end : end - pos);
-        pos = end == std::string::npos ? text.size() : end + 1;
-        size_t word_width = 0;
-        for (size_t i = 0; i < word.size(); ++i, ++word_width) {
-            if (word[i] != '<') continue;
-            const size_t close = word.find('>', i);
-            if (close != std::string::npos) i = close;
-        }
-        if (!line.empty() && width + 1 + word_width > line_chars) {
+    std::string line, word;
+    size_t width = 0, word_width = 0;
+    bool space = false;  // a space comes before `word`
+    auto flush = [&]() {
+        if (word.empty()) return;
+        const size_t gap = !line.empty() && space ? 1 : 0;
+        if (!line.empty() && width + gap + word_width > line_chars) {
             lines.push_back(line);
             line.clear();
             width = 0;
         }
-        if (!line.empty()) {
+        if (!line.empty() && space) {
             line += ' ';
             ++width;
         }
         line += word;
         width += word_width;
+        word.clear();
+        word_width = 0;
+        space = false;
+    };
+    for (size_t i = 0; i < text.size() && lines.size() < max_lines; ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == ' ') {
+            flush();
+            space = true;
+        } else if (((c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC)) &&
+                   i + 1 < text.size()) {
+            flush();
+            word = text.substr(i, 2);
+            word_width = 2;
+            ++i;
+            flush();
+        } else if (c == '<') {
+            const size_t close = text.find('>', i);
+            const size_t end = close == std::string::npos ? i : close;
+            word += text.substr(i, end - i + 1);
+            ++word_width;
+            i = end;
+        } else {
+            word += static_cast<char>(c);
+            ++word_width;
+        }
     }
+    flush();
     if (!line.empty() && lines.size() < max_lines) lines.push_back(line);
     return lines;
 }
@@ -375,6 +431,8 @@ inline void BuildRows(Model& model, size_t max_rows, bool back = true) {
     std::vector<std::vector<Row>> parts(1);
     for (const NdsTitleMenuRow& row : all) {
         if (Hidden(row)) continue;
+        if (NeedsOverPosition(row.key) && !SecondScreenIsOver(model, all))
+            continue;
         Row r;
         if (row.section == page) {
             r.kind = Row::Kind::Item;
@@ -428,7 +486,7 @@ inline std::string Signature(const Model& model) {
     for (const Row& row : model.rows) {
         out += RowText(model, row);
         out += '\x01';
-        out += DescriptionText(row);
+        out += DescriptionText(model, row);
         out += '\x02';
     }
     return out;
