@@ -34,15 +34,15 @@
 // The editor (ov9): cc+0xC58 the page (state), set by 0x021855DC, which
 // also raises cc+0xDA0[gender], the furthest page the tabs reach. Pages: 1
 // gender, 2 body, 3..7 the other looks, 8 the name, 9 the confirmation, 11
-// the exit. The choices, per gender g = cc+0xDA3: +0xDA4 body (the height
-// and width of table 0x0218AA70), +0xDA6 face, +0xDA8 and +0xDAA two colour
+// the exit. The choices, per gender g = cc+0xDA3: +0xDA4 body (the width
+// and height of table 0x0218AA70), +0xDA6 face, +0xDA8 and +0xDAA two colour
 // fields, +0xDAC hairstyle, +0xDAE hair colour. The first page's code
 // (0x02185940) turns them into the character's looks, at character+0x488:
 //   +0x04 u16  face: 9020 + face map[choice] (0x02188B14 kind 5)
 //   +0x06 u16  hair: 9000 + hair map[choice] (kind 3)
 //   +0x14 u8   bit 0 gender, bits 1-3 cc+0xDAA, bits 4-7 cc+0xDA8
 //   +0x15 u8   low nibble: hair colour
-//   +0x18 s16  height, +0x1A s16 width
+//   +0x18 s16  width (relative to the height), +0x1A s16 height
 // (the rest of the 20 bytes from +0 are the equipment's looks, reset to
 // none for the preview). The gender is also bit 30 of the character's
 // u32 at +120.
@@ -110,7 +110,7 @@ constexpr uint32_t kCcReach = 0xDA0u;  // s8 per gender
 constexpr uint32_t kCcGender = 0xDA3u;
 constexpr uint32_t kCcBody = 0xDA4u, kCcFace = 0xDA6u, kCcColourA = 0xDA8u,
                    kCcColourB = 0xDAAu, kCcHair = 0xDACu, kCcHairColour = 0xDAEu;
-constexpr uint32_t kBodyTable = 0x0218AA70u;  // s16 height, width; 5 per gender
+constexpr uint32_t kBodyTable = 0x0218AA70u;  // s16 width, height; 5 per gender
 constexpr uint32_t kBodies = 5u;
 constexpr uint32_t kPageName = 8u;  // the last the tabs reach
 constexpr uint32_t kCcNames = 0xDB0u;  // u32 -> u32[2] -> 0x48 bytes
@@ -123,8 +123,8 @@ constexpr uint32_t kCharacterFlags = 120u;
 constexpr uint32_t kNameSize = kCharacterFlags - kName;
 constexpr uint32_t kFlagsFemale = 1u << 30;
 constexpr uint32_t kLooksFace = 0x04u, kLooksHair = 0x06u, kLooksBits = 0x14u,
-                   kLooksHairColour = 0x15u, kLooksHeight = 0x18u,
-                   kLooksWidth = 0x1Au;
+                   kLooksHairColour = 0x15u, kLooksWidth = 0x18u,
+                   kLooksHeight = 0x1Au;
 constexpr uint32_t kFaceBase = 9020u, kHairBase = 9000u;
 constexpr uint8_t kFaceMap[2][10] = {{4, 0, 1, 2, 3, 5, 6, 7, 8, 9},
                                      {1, 0, 2, 3, 4, 5, 6, 7, 8, 9}};
@@ -1276,14 +1276,14 @@ NDS_TITLE_HOOK void Dq9AppearanceLoad(uint32_t* r9) {
     const uint8_t bits = bus_read_u8(looks + kLooksBits);
     const uint32_t g = bits & 1u;
     bus_write_u8(cc + kCcGender, static_cast<uint8_t>(g));
-    const int height = static_cast<int16_t>(bus_read_u16(looks + kLooksHeight));
     const int width = static_cast<int16_t>(bus_read_u16(looks + kLooksWidth));
+    const int height = static_cast<int16_t>(bus_read_u16(looks + kLooksHeight));
     uint32_t body = 0;
     int best = -1;
     for (uint32_t i = 0; i < kBodies; ++i) {
         const uint32_t entry = kBodyTable + g * 4u * kBodies + 4u * i;
-        const int d = std::abs(static_cast<int16_t>(bus_read_u16(entry)) - height) +
-                      std::abs(static_cast<int16_t>(bus_read_u16(entry + 2u)) - width);
+        const int d = std::abs(static_cast<int16_t>(bus_read_u16(entry)) - width) +
+                      std::abs(static_cast<int16_t>(bus_read_u16(entry + 2u)) - height);
         if (best < 0 || d < best) {
             best = d;
             body = i;
@@ -1366,8 +1366,8 @@ NDS_TITLE_HOOK bool Dq9AppearanceApply(uint32_t* r10, uint32_t* r6) {
         bus_write_u8(to + kLooksHairColour, static_cast<uint8_t>(
             (bus_read_u8(to + kLooksHairColour) & 0xF0u) |
             (bus_read_u8(from + kLooksHairColour) & 0x0Fu)));
-        bus_write_u16(to + kLooksHeight, bus_read_u16(from + kLooksHeight));
         bus_write_u16(to + kLooksWidth, bus_read_u16(from + kLooksWidth));
+        bus_write_u16(to + kLooksHeight, bus_read_u16(from + kLooksHeight));
         if (character) {
             const uint32_t flags = bus_read_u32(character + kCharacterFlags);
             bus_write_u32(character + kCharacterFlags,
