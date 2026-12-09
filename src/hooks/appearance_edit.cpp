@@ -159,7 +159,8 @@ constexpr uint32_t kCharacterStatus = 1387u;
 bool g_pending = false;  // Appearance was chosen in Profile Settings
 bool g_editing = false;  // the editor task runs for it
 bool g_pop = false;      // its overlay pop is due, at the handler's return
-
+bool g_stats_pending = false;  // Yes sent the editor through its stat update
+uint32_t g_stats_r6 = 0;       // r6 before that
 // What the editor runs on for Patty's "Edit a Friend" row.
 enum class Friend { kNone, kCharacter, kRecord };
 struct FriendTarget {
@@ -263,6 +264,250 @@ uint8_t Inverse(const uint8_t (&map)[10], int value) {
     for (uint8_t i = 0; i < 10; ++i)
         if (map[i] == value) return i;
     return 0;
+}
+
+// ---- Accolades of the other gender -----------------------------------------
+//
+// Two pairs of accolades are one per gender: 116 / 117 and 119 / 120 (male /
+// female). The award scripts only try a hero's own, and the title names
+// (ttlname0 for a male hero, ttlname1 for a female one, picked by the
+// character's looks bits bit 0) are empty for the other gender's: once the
+// hero's gender changes, an accolade of the other one shows with no name.
+// The hero's profile card (ctx + 0x569C, made by Profile Settings the first
+// time, 0x02184694) has the chosen title in word 1 bits 19-29, and in word
+// 0 bit 25 the gender and bits 21-24 a choice made per gender (gender + 2 *
+// choice, 0x02188C10); bit 26 says it was made. All of them go to the
+// hero's gender on Yes, and at every load (for a hero switched before), in
+// the save section before the load copies them out.
+constexpr uint32_t kAccolades = kCtx + 0x7504u;  // one bit per number
+constexpr uint32_t kAccoladeCount = 0x4Cu;       // from the bits: u32, bits 0-8
+constexpr uint32_t kAccoladeCountMask = 0x1FFu;
+constexpr uint32_t kCard = kCtx + 0x569Cu;
+// Where a load copies both from (0x020AB168 / 0x020AB1A8, and ov31's).
+constexpr uint32_t kSavedAccolades = 15828u, kSavedCard = 26844u;
+constexpr uint32_t kCardMade = 1u << 26;
+constexpr unsigned kCardGender = 25u, kCardChoice = 21u, kCardTitle = 19u;
+constexpr uint32_t kCardChoiceMask = 0xFu, kCardTitleMask = 0x7FFu;
+constexpr uint16_t kGenderedAccolades[][2] = {{116, 117}, {119, 120}};
+
+bool HasAccolade(uint32_t accolades, uint32_t n) {
+    return (bus_read_u8(accolades + n / 8u) >> (n % 8u)) & 1u;
+}
+
+void SetAccolade(uint32_t accolades, uint32_t n, bool on) {
+    const uint8_t byte = bus_read_u8(accolades + n / 8u);
+    const uint8_t bit = static_cast<uint8_t>(1u << (n % 8u));
+    bus_write_u8(accolades + n / 8u, static_cast<uint8_t>(on ? byte | bit : byte & ~bit));
+}
+
+// The accolades at accolades (their count after them) and the profile card
+// at profile, in RAM or in a save section, go to the gender female.
+void MatchAccoladesToGender(uint32_t female, uint32_t accolades, uint32_t profile) {
+    uint32_t card_title = bus_read_u32(profile + 4u);
+    for (const auto& pair : kGenderedAccolades) {
+        const uint32_t from = pair[female ^ 1u], to = pair[female];
+        if (HasAccolade(accolades, from)) {
+            SetAccolade(accolades, from, false);
+            if (HasAccolade(accolades, to)) {
+                const uint32_t count = bus_read_u32(accolades + kAccoladeCount);
+                if (count & kAccoladeCountMask)
+                    bus_write_u32(accolades + kAccoladeCount, count - 1u);
+            } else {
+                SetAccolade(accolades, to, true);
+            }
+        }
+        if (((card_title >> kCardTitle) & kCardTitleMask) == from)
+            card_title = (card_title & ~(kCardTitleMask << kCardTitle)) | to << kCardTitle;
+    }
+    bus_write_u32(profile + 4u, card_title);
+    const uint32_t card = bus_read_u32(profile);
+    const uint32_t gender = (card >> kCardGender) & 1u;
+    if (!(card & kCardMade) || gender == female) return;
+    const uint32_t field = (card >> kCardChoice) & kCardChoiceMask;
+    const uint32_t choice = field > gender ? (field - gender) >> 1 : 0u;
+    const uint32_t mask = (kCardChoiceMask << kCardChoice) | (1u << kCardGender);
+    bus_write_u32(profile, (card & ~mask) |
+                               ((female + 2u * choice) & kCardChoiceMask) << kCardChoice |
+                               female << kCardGender);
+}
+
+// ---- Equipment of the other gender -------------------------------------------
+//
+// An item's sub-record +4 bit 27 lets a male wear it, bit 28 a female, bit
+// 29 either while the wear-with-all award is on. The game checks that only
+// when something is put on (0x020DD4D4), so after a change of gender the
+// pieces the new one cannot wear go to the bag, as the vocation change at
+// the abbey leaves them off (ov3 0x0215582C): on Yes, and at every load for
+// a save whose characters changed before that was done.
+//
+// The item table (data/prm/itemdt.gp2) is only in RAM while some code needs
+// it (0x0207D6EC), so the items that one gender cannot wear are listed here,
+// as tools/re/dq9_items.py reads them from the ROM (all armour).
+//
+// A character wears u16 ids at +0x488 (a record at +352, both the looks'
+// slots) and, for the stats (0x02083E38), a copy of each item's record at
+// +404 + 32 * n; 0x02083748 takes one kind off, which TakeOff does the same
+// way. The equipment bag (inv + 468, 0x0207C388): per category, ids at
+// +3024, quantities at +3056, capacity at +3088, the kind it holds at
+// +3104. In the save, the categories follow one another in kind order.
+struct LockedItem {
+    uint16_t id;
+    uint8_t kind;
+    bool female;  // who may wear it
+    bool award;   // anyone may with the wear-with-all award on
+};
+constexpr LockedItem kLockedItems[] = {
+    {0x2FAC, 4, true, false}, {0x2FB0, 4, true, false}, {0x2FB1, 4, true, false},
+    {0x3003, 4, true, false}, {0x3079, 4, false, false}, {0x3091, 4, false, false},
+    {0x3092, 4, false, false}, {0x320A, 4, true, false}, {0x32C9, 2, false, true},
+    {0x32CA, 2, false, false}, {0x32CB, 2, false, true}, {0x32D3, 2, false, false},
+    {0x32D7, 2, false, false}, {0x32DA, 2, false, false}, {0x32DC, 2, false, false},
+    {0x32E1, 2, false, true}, {0x32E7, 2, false, true}, {0x32EB, 2, false, false},
+    {0x32EC, 2, false, false}, {0x332B, 2, false, false}, {0x332C, 2, false, true},
+    {0x3390, 2, false, false}, {0x3391, 2, true, false}, {0x3399, 2, false, false},
+    {0x339A, 2, false, false}, {0x33EC, 2, true, false}, {0x33F4, 2, false, false},
+    {0x33F5, 2, false, false}, {0x33F6, 2, true, false}, {0x33F7, 2, false, false},
+    {0x3410, 2, false, false}, {0x344E, 2, false, false}, {0x344F, 2, true, false},
+    {0x34BC, 2, true, false}, {0x34BD, 2, true, false}, {0x34BE, 2, true, false},
+    {0x34BF, 2, true, false}, {0x34C0, 2, true, false}, {0x34C1, 2, true, false},
+    {0x34C2, 2, true, false}, {0x34C3, 2, true, false}, {0x34C4, 2, true, false},
+    {0x34C5, 2, false, false}, {0x34C6, 2, false, false}, {0x34C7, 2, false, false},
+    {0x34C9, 2, true, false}, {0x34CA, 2, true, false}, {0x34CB, 2, true, false},
+    {0x34CE, 2, true, true}, {0x34CF, 2, true, false}, {0x34D0, 2, true, false},
+    {0x34D1, 2, true, false}, {0x34D2, 2, true, false}, {0x3516, 2, true, false},
+    {0x3520, 2, true, false}, {0x3521, 2, true, false}, {0x3522, 2, true, false},
+    {0x3523, 2, true, false}, {0x3524, 2, true, false}, {0x3525, 2, true, false},
+    {0x3526, 2, true, false}, {0x3527, 2, true, false}, {0x3528, 2, true, true},
+    {0x3529, 2, true, true}, {0x352A, 2, true, true}, {0x352C, 2, true, true},
+    {0x352D, 2, true, true}, {0x352E, 2, true, true}, {0x352F, 2, true, true},
+    {0x3530, 2, true, false}, {0x3532, 2, true, false}, {0x3533, 2, true, false},
+    {0x3535, 2, true, false}, {0x3536, 2, true, false}, {0x3537, 2, true, false},
+    {0x3538, 2, true, false}, {0x3539, 2, true, false}, {0x353A, 2, true, false},
+    {0x353B, 2, true, false}, {0x357F, 2, true, false}, {0x3584, 2, false, true},
+    {0x3585, 2, false, true}, {0x3A98, 5, false, false}, {0x3AFE, 5, true, false},
+    {0x3EDE, 3, false, false}, {0x3EDF, 3, false, false}, {0x3EE4, 3, true, false},
+    {0x3EE8, 3, true, false}, {0x3F3F, 3, true, false}, {0x3F58, 3, false, false},
+    {0x3F59, 3, false, false}, {0x3F70, 3, false, true}, {0x3F76, 3, true, false},
+    {0x3F78, 3, true, false}, {0x3F82, 3, false, false}, {0x3F83, 3, false, false},
+    {0x3FA1, 3, false, false}, {0x3FAE, 3, true, false}, {0x3FAF, 3, true, true},
+    {0x3FB0, 3, true, true}, {0x3FB1, 3, true, true}, {0x3FB2, 3, true, false},
+    {0x3FB3, 3, true, false}, {0x3FB4, 3, true, false}, {0x3FB5, 3, true, false},
+    {0x3FB6, 3, true, true}, {0x3FB7, 3, true, false}, {0x3FB8, 3, true, false},
+    {0x3FB9, 3, true, false}, {0x3FBC, 3, true, false}, {0x3FBD, 3, true, false},
+    {0x3FBE, 3, true, false}, {0x3FBF, 3, true, false}, {0x42D4, 6, true, false},
+    {0x42F7, 6, false, false}, {0x43FB, 6, true, false}, {0x4400, 6, true, false},
+    {0x4401, 6, true, false}, {0x4402, 6, true, false}, {0x4403, 6, false, false},
+    {0x4405, 6, true, false},
+};
+constexpr uint16_t kWearWithAll = 0x4680u;
+constexpr uint32_t kAccessorySlot = 9u;
+constexpr uint32_t kWorn = kLooks;  // u16[10], slot order of the looks
+constexpr uint32_t kItemRecordSize = 32u;
+constexpr uint32_t kWornRecords = 404u, kWornSubs = 1776u;
+constexpr uint32_t kBag = kInv + 468u;
+constexpr uint32_t kBagIds = 3024u, kBagQty = 3056u, kBagCapacity = 3088u, kBagKind = 3104u;
+constexpr uint32_t kBagCategories = 8u;
+constexpr uint8_t kBagMax = 99u;
+// The save section (r0 of 0x020A95B4): records, then the equipment bag.
+constexpr uint32_t kSavedRecord = 572u, kSavedStored = 7436u, kSavedPartyIds = 7437u,
+                   kSavedPartyCount = 7441u;
+constexpr uint32_t kSavedBagIds = 7984u, kSavedBagQty = 10000u;
+constexpr uint16_t kSavedBagCapacity[kBagCategories] = {272, 48, 192, 96, 144, 80, 112, 64};
+// Per item kind (weapon, shield, torso, legs, head, arms, feet, accessory):
+// its record's index and its slot (0x02083748).
+constexpr uint8_t kKindRecord[8] = {8, 9, 0, 1, 7, 5, 6, 10};
+constexpr uint8_t kKindSlot[8] = {7, 8, 0, 1, 6, 4, 5, 9};
+// What a record's +4 points at once reset (0x020834AC).
+constexpr uint16_t kRecordState[11] = {1392, 1440, 1391, 1391, 1391, 1488,
+                                       1536, 1584, 1632, 1680, 1728};
+// 0x020DE1E4's two constants for a reset record's +16.
+constexpr uint32_t kResetMask = 0x020DE23Cu, kResetHigh = 0x020DE240u;
+
+const LockedItem* Locked(uint16_t id) {
+    for (const LockedItem& item : kLockedItems)
+        if (item.id == id) return &item;
+    return nullptr;
+}
+
+// A bag category: capacity ids (u16, empty < 0) and quantities (u8).
+bool AddTo(uint32_t ids, uint32_t qty, int32_t capacity, uint16_t id) {
+    if (capacity <= 0 || !InMainRam(ids, 2u * capacity) || !InMainRam(qty, capacity))
+        return false;
+    int32_t empty = -1;
+    for (int32_t i = 0; i < capacity; ++i) {
+        const uint16_t at = bus_read_u16(ids + 2u * i);
+        if (at == id) {
+            const uint8_t n = bus_read_u8(qty + i);
+            bus_write_u8(qty + i, n < kBagMax ? static_cast<uint8_t>(n + 1u) : kBagMax);
+            return true;
+        }
+        if (empty < 0 && static_cast<int16_t>(at) < 0) empty = i;
+    }
+    if (empty < 0) return false;
+    bus_write_u16(ids + 2u * empty, id);
+    bus_write_u8(qty + empty, 1u);
+    return true;
+}
+
+bool BagAdd(uint16_t id, uint32_t kind) {
+    for (uint32_t c = 0; c < kBagCategories; ++c) {
+        if (bus_read_u8(kBag + kBagKind + c) != kind) continue;
+        return AddTo(bus_read_u32(kBag + kBagIds + 4u * c), bus_read_u32(kBag + kBagQty + 4u * c),
+                     static_cast<int16_t>(bus_read_u16(kBag + kBagCapacity + 2u * c)), id);
+    }
+    return false;
+}
+
+bool SavedBagAdd(uint32_t section, uint16_t id, uint32_t kind) {
+    uint32_t first = 0;
+    for (uint32_t c = 0; c < kind; ++c) first += kSavedBagCapacity[c];
+    return AddTo(section + kSavedBagIds + 2u * first, section + kSavedBagQty + first,
+                 kSavedBagCapacity[kind], id);
+}
+
+// 0x02083748(character, kind), the stats left to the caller.
+void TakeOff(uint32_t character, uint32_t kind) {
+    const uint32_t index = kKindRecord[kind];
+    const uint32_t record = character + kWornRecords + kItemRecordSize * index;
+    const uint32_t own_sub = character + kWornSubs + kItemRecordSize * index;
+    const uint32_t sub = bus_read_u32(record);
+    const uint32_t state = bus_read_u32(record + 4u);
+    bus_write_u16(character + kWorn + 2u * kKindSlot[kind], 0xFFFFu);
+    if (sub == own_sub)
+        for (uint32_t i = 0; i < kItemRecordSize; i += 4u) bus_write_u32(sub + i, 0u);
+    if (state >= character && state < character + 0x964u) bus_write_u8(state, 0u);
+    for (uint32_t i = 0; i < 16u; i += 4u) bus_write_u32(record + i, 0u);
+    const uint32_t picture = bus_read_u32(record + 16u);
+    bus_write_u32(record + 16u, (((picture & ~0x3FFu) | 999u) & bus_read_u32(kResetMask)) |
+                                    bus_read_u32(kResetHigh) << 10);
+    bus_write_u16(record + 20u, 0u);
+    bus_write_u16(record + 22u, 0u);
+    bus_write_u16(record + 24u, 0xFFFFu);
+    bus_write_u16(record + 26u, 0u);
+    bus_write_u16(record + 28u, 0u);
+    bus_write_u32(record, own_sub);
+    bus_write_u32(record + 4u, character + kRecordState[index]);
+}
+
+// Each piece worn in the slots at worn (with the looks' gender bit after
+// them) that its gender cannot wear goes to the bag: a live character's are
+// taken off as the game does, a record's slots just emptied. section is the
+// save section whose bag gets them, 0 for the live bag.
+void StripOtherGender(uint32_t worn, uint32_t character, uint32_t section) {
+    const bool female = bus_read_u8(worn + kLooksBits) & 1u;
+    const bool award = bus_read_u16(worn + 2u * kAccessorySlot) == kWearWithAll;
+    for (uint32_t kind = 0; kind < 8u; ++kind) {
+        const uint32_t slot = kKindSlot[kind];
+        const uint16_t id = bus_read_u16(worn + 2u * slot);
+        const LockedItem* item = Locked(id);
+        if (!item || item->kind != kind || item->female == female || (award && item->award))
+            continue;
+        if (!(section ? SavedBagAdd(section, id, kind) : BagAdd(id, kind))) continue;
+        if (character)
+            TakeOff(character, kind);
+        else
+            bus_write_u16(worn + 2u * slot, 0xFFFFu);
+    }
 }
 
 // ---- Title and question ---------------------------------------------------
@@ -1095,8 +1340,11 @@ NDS_TITLE_HOOK void Dq9AppearancePacOpened(uint32_t* r9, uint32_t* sp) {
 
 // 0x021876AC, Yes on the confirmation in Patty's mode (r10 = cc): the looks
 // go to the player's character, and true skips adding a character to the
-// list (on to 0x02187A1C: "created", then the exit).
-NDS_TITLE_HOOK bool Dq9AppearanceApply(uint32_t* r10) {
+// list. It goes on at 0x021877E0, the editor's own stat update of r6
+// (0x02083E38(r6, 0)), with r6 the edited character (the hero for a stored
+// record), then Dq9AppearanceStatsDone takes it to 0x02187A1C: "created",
+// then the exit.
+NDS_TITLE_HOOK bool Dq9AppearanceApply(uint32_t* r10, uint32_t* r6) {
     uint32_t character = 0, record = 0;
     if (g_editing) {
         character = PlayerCharacter();
@@ -1126,7 +1374,10 @@ NDS_TITLE_HOOK bool Dq9AppearanceApply(uint32_t* r10) {
                           (bits & 1u) ? flags | kFlagsFemale : flags & ~kFlagsFemale);
             if (bus_read_u8(made + kName))
                 CopyString(character + kName, made + kName, kNameSize);
+            if (g_editing) MatchAccoladesToGender(bits & 1u, kAccolades, kCard);
+            StripOtherGender(character + kWorn, character, 0);
         } else {
+            StripOtherGender(record + kRecordLooks, 0, 0);
             const uint8_t f = bus_read_u8(record + kRecordFlags);
             bus_write_u8(record + kRecordFlags, static_cast<uint8_t>(
                 (bits & 1u) ? f | kRecordFemale : f & ~kRecordFemale));
@@ -1143,7 +1394,45 @@ NDS_TITLE_HOOK bool Dq9AppearanceApply(uint32_t* r10) {
         }
         if (!g_editing) g_friend_applied = true;
     }
+    uint32_t stats = character ? character : PlayerCharacter();
+    if (!stats) stats = made;  // the editor's own, as its path updates it
+    g_stats_r6 = *r6;
+    g_stats_pending = true;
+    *r6 = stats;
     return true;
+}
+
+// 0x021877EC, after the editor's stat update (0x021877E8): when it ran for
+// Dq9AppearanceApply, r6 back and on to 0x02187A1C.
+NDS_TITLE_HOOK bool Dq9AppearanceStatsDone(uint32_t* r6) {
+    if (!g_stats_pending) return false;
+    g_stats_pending = false;
+    *r6 = g_stats_r6;
+    return true;
+}
+
+// 0x020AB0D8 / 0x020AB494, a load about to build the characters from the
+// save section at r0 (0x020A95B4, which copies only their worn ids, so the
+// game makes their items' records and stats from what is left); the
+// accolades and the profile card are copied out after it. A save whose
+// characters changed gender before Yes did this is put right: what one
+// cannot wear goes to the bag, and the hero's (character id 0, in the
+// party) gendered accolades and card follow the hero's gender.
+NDS_TITLE_HOOK void Dq9LoadMatchGender(uint32_t* r0) {
+    const uint32_t section = *r0;
+    if (!InMainRam(section, kSavedCard + 0x7Cu)) return;
+    const uint32_t stored = bus_read_u8(section + kSavedStored);
+    const uint32_t party = bus_read_u8(section + kSavedPartyCount);
+    for (uint32_t i = 0; i < stored + party && (i + 1u) * kSavedRecord <= kSavedStored; ++i)
+        StripOtherGender(section + i * kSavedRecord + kRecordLooks, 0, section);
+    for (uint32_t i = 0; i < party && i < 4u; ++i) {
+        if (bus_read_u8(section + kSavedPartyIds + i)) continue;
+        const uint32_t hero = section + (stored + i) * kSavedRecord;
+        if ((stored + i + 1u) * kSavedRecord > kSavedStored) break;
+        MatchAccoladesToGender(bus_read_u8(hero + kRecordLooks + kLooksBits) & 1u,
+                               section + kSavedAccolades, section + kSavedCard);
+        break;
+    }
 }
 
 // ---- Patty's "Edit a Friend" row -------------------------------------------

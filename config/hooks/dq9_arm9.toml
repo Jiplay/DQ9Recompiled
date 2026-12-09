@@ -812,6 +812,21 @@ address = 0x020AB4D4      # bl 0x02001A40 (0x330 bytes), after the quests' load
 mode = "arm"
 name = "Dq9RecentLoad"
 
+# Before a load builds the characters: gear a character's gender cannot
+# wear goes to the bag, the hero's gendered accolades follow the gender.
+# Handler: src/hooks/appearance_edit.cpp.
+[[hook]]
+address = 0x020AB0D8      # bl 0x020A95B4 (r0 = the save section)
+mode = "arm"
+name = "Dq9LoadMatchGender"
+registers = ["r0"]
+
+[[hook]]
+address = 0x020AB494      # bl 0x020A95B4 (r0 = the save section)
+mode = "arm"
+name = "Dq9LoadMatchGender"
+registers = ["r0"]
+
 # Gathering spots after a Continue. The spots live in the save (100 words at
 # save + 0x5CDC: countdown, item mask, interval...). When the field starts
 # without a quick save to resume (ov17 0x0218B710 -> 0x0208EA20),
