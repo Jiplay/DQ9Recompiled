@@ -11,6 +11,8 @@ on:
       - 'src/hooks/**'
       - 'config/hooks/**'
       - '.claude/skills/**'
+      - 'config/extended.toml'
+      - 'README.md'
       - '.github/workflows/portability.yml'
   workflow_dispatch: {}
 
@@ -86,12 +88,23 @@ jobs:
           python -I - <<'EOF'
           import locale, sys
           sys.path.insert(0, ".claude/skills/dq9-extended/scripts")
-          import extended_diff, vcdiff
+          import extended_diff, extended_watch, vcdiff
           print("default encoding:", locale.getpreferredencoding(False))
           hooks = extended_diff.load_hooks()
           print(len(hooks), "hook configs,", sum(len(h) for _, _, h in hooks), "hooks")
           assert len(hooks) > 0
           print("llvm-objdump:", extended_diff.llvm_tool("llvm-objdump"))
           print("clang:", extended_diff.llvm_tool("clang"))
+          cfg = extended_watch.read_config(extended_watch.CONFIG)
+          print("extended.toml:", cfg["version"], cfg["reviewed_commit"][:7])
+          import builtins, importlib
+          real_import = builtins.__import__
+          builtins.__import__ = lambda name, *a, **k: (
+              (_ for _ in ()).throw(ImportError(name)) if name == "tomllib"
+              else real_import(name, *a, **k))
+          assert extended_watch.read_config(extended_watch.CONFIG) == cfg, "fallback parser"
+          builtins.__import__ = real_import
           EOF
           python -I .claude/skills/dq9-extended/scripts/extended_diff.py --help > /dev/null
+          python -I .claude/skills/dq9-extended/scripts/extended_watch.py --help > /dev/null
+          python -I .claude/skills/dq9-extended/scripts/extended_watch.py --check-readme

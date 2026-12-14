@@ -13,6 +13,22 @@ on a recompiled FreeBIOS and a generated firmware.
 
 Feel free to visit DQ9Recompiled's [official Discord server](https://discord.gg/DJe2pXMH7S) if you need any help.
 
+### DQ9 Extended (this fork)
+
+This fork tracks [DQ9 Extended](https://github.com/damien080505/DQ9-Extended),
+a fan mod, and works on running it on the recompiled build.
+
+| | |
+|---|---|
+| Version included | **v1.0.2** (Europe), from Extended commit [`c415745`](https://github.com/damien080505/DQ9-Extended/commit/c4157453315d20387f5746e91a8041261eac3013) (2026-12-13) |
+| Reviewed up to | [`7b3fed7`](https://github.com/damien080505/DQ9-Extended/commit/7b3fed7109e07f9460996c1b2824aa353aace66a) (2026-12-14) |
+| Extended since then | [![commits since the reviewed one](https://img.shields.io/github/commits-since/damien080505/DQ9-Extended/7b3fed7109e07f9460996c1b2824aa353aace66a?label=new%20commits)](https://github.com/damien080505/DQ9-Extended/compare/7b3fed7109e07f9460996c1b2824aa353aace66a...main) [![last commit](https://img.shields.io/github/last-commit/damien080505/DQ9-Extended?label=last%20commit)](https://github.com/damien080505/DQ9-Extended/commits/main) |
+| Status | Boots on the recompiled build (extended-build branch, local); not play-tested yet |
+| Weekly check | [![DQ9 Extended watch](https://github.com/Jiplay/DQ9Recompiled/actions/workflows/extended-watch.yml/badge.svg)](https://github.com/Jiplay/DQ9Recompiled/actions/workflows/extended-watch.yml): opens an [issue](https://github.com/Jiplay/DQ9Recompiled/issues?q=label%3Adq9-extended) when Extended has new commits |
+
+The source of these values is [`config/extended.toml`](config/extended.toml).
+No build made from Extended is shared: it has no license yet.
+
 |   |   |
 |:---:|:---:|
 | <img width="3840" height="2160" alt="battle" src="https://github.com/user-attachments/assets/44ba7ca2-5543-4fe5-8efb-a62c6e5a469e" /><br>Single-screen battle UI | <img width="3840" height="2160" alt="battle2" src="https://github.com/user-attachments/assets/e44a6eb4-1882-4b3e-ba49-b50d544cb549" /><br>Minimal when not issuing orders |
