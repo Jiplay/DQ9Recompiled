@@ -94,8 +94,29 @@ jobs:
         shell: bash
         run: |
           N=ext/ndsrecomp
-          files=$(sed -n 's|^+++ b/\(runner/src/[^ ]*\.cpp\)$|\1|p' patches/ndsrecomp-*.patch 2>/dev/null | sort -u)
+          shopt -s nullglob
+          patches=(patches/ndsrecomp-*.patch)
+          files=""
+          if [ ${#patches[@]} -gt 0 ]; then
+            files=$(sed -n 's|^+++ b/\(runner/src/[^ ]*\.cpp\)$|\1|p' "${patches[@]}" | sort -u)
+          fi
           if [ -z "$files" ]; then echo "no patched runner files"; exit 0; fi
+          # The toml++ header the runner build downloads at configure time
+          # (ndsrecomp/cmake/NdsTomlPlusPlus.cmake: version and SHA-256 from there).
+          python - <<'EOF'
+          import hashlib, pathlib, re, urllib.request
+          cmake = pathlib.Path("ext/ndsrecomp/cmake/NdsTomlPlusPlus.cmake").read_text(encoding="utf-8")
+          version = re.search(r'NDSRECOMP_TOMLPP_VERSION "([^"]+)"', cmake)[1]
+          sha256 = re.search(r'"([0-9a-f]{64})"', cmake)[1]
+          dest = pathlib.Path("ext/ndsrecomp/recompiler/third_party/toml.hpp")
+          if not dest.exists():
+              url = f"https://raw.githubusercontent.com/marzer/tomlplusplus/v{version}/toml.hpp"
+              data = urllib.request.urlopen(url, timeout=60).read()
+              assert hashlib.sha256(data).hexdigest() == sha256, "toml++ hash mismatch"
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(data)
+          print("toml++", version, "ok")
+          EOF
           mkdir -p "$RUNNER_TEMP/gen"
           printf '%s\n' '#pragma once' '#define NDS_RUNNER_BUILD_ID "ci"' \
             '#define NDS_RUNNER_BUILD_COMMIT "ci"' '#define NDS_RUNNER_BUILD_DIRTY 0' \
