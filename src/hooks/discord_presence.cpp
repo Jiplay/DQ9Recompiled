@@ -52,7 +52,7 @@ constexpr uint32_t kVocations = 13u;
 constexpr const char* kVocationNames[kVocations] = {
     nullptr,  "Warrior",   "Priest",        "Mage",    "Martial Artist",
     "Thief",  "Minstrel",  "Gladiator",     "Armamentalist", "Paladin",
-    "Sage",   "Luminary",  "Ranger",
+    "Sage",   "Hero",      "Ranger",  // DQ9 Extended: the Hero replaces the Luminary
 };
 // Room for 8 letters, each an accent tag at worst.
 constexpr uint32_t kNameBytes = 33u;
