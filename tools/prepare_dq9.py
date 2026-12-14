@@ -166,6 +166,13 @@ def clear_compressed_static_end(arm9: bytes) -> bytes:
     return bytes(patched)
 
 
+def autoload_start(arm9: bytes) -> int:
+    """_start_ModuleParams.autoload_start: where the static module ends and
+    the blocks copied to ITCM/DTCM begin (a RAM address)."""
+    hit = arm9.find(MODULE_PARAMS_MAGIC)
+    return struct.unpack_from("<I", arm9, hit - MODULE_PARAMS_MAGIC_OFFSET + 8)[0]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -217,6 +224,18 @@ def main() -> int:
         if oid == ov029_unprotect.OVERLAY_ID:
             data, report = ov029_unprotect.unprotect(data)
             entries, ranges = ov029_unprotect.bank_inputs(report)
+            # Only the static module runs at its file address; the autoload
+            # blocks after it are copied elsewhere.
+            static = arm9[:autoload_start(arm9) - int(rom.arm9RamAddress)]
+            tail = ov029_unprotect.tail_entries(static, int(rom.arm9RamAddress), report)
+            entries = sorted(set(entries) | set(tail))
+            # What lies between the module's end and the first call target is
+            # not code (zeros in the file, written while the game runs).
+            if tail and tail[0] > ov029_unprotect.END:
+                ranges = sorted(ranges + [(ov029_unprotect.END, tail[0])])
+            if tail:
+                print(f"overlay {oid}: {report['tail']} bytes after the module, "
+                      f"called at {', '.join(f'0x{t:08X}' for t in tail)}")
             print(f"overlay {oid}: decrypted {len(report['stubs'])} protected "
                   f"functions and {len(report['stage1_regions'])} stage 1 regions")
         write_if_changed(overlays_dir / fn, data)
@@ -227,7 +246,13 @@ def main() -> int:
                 bss_size=int(ov.bssSize), static_init_start=int(ov.staticInitStart),
                 static_init_end=int(ov.staticInitEnd),
                 entry_points=entries, data_ranges=ranges)
-        manifest.append({"id": oid, "file": fn, "file_id": int(ov.fileID),
+        # The scan reads the .toml too, but depends only on this manifest:
+        # its hash here makes a change to it (entry points, data ranges)
+        # scan again.
+        config = overlays_dir / f"arm9_overlay_{oid:03d}.toml"
+        extra = ({"config_sha1": sha1(config.read_bytes())}
+                 if int(ov.ramAddress) < DS_MAIN_RAM_LIMIT else {})
+        manifest.append({"id": oid, "file": fn, "file_id": int(ov.fileID), **extra,
             "load_address": f"0x{int(ov.ramAddress):08x}", "size": int(ov.ramSize),
             "bss_size": int(ov.bssSize), "compressed_in_rom": bool(ov.compressed),
             "sha1": sha1(data)})
