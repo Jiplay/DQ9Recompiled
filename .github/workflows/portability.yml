@@ -46,6 +46,15 @@ jobs:
         with:
           python-version: '3.13'
 
+      # The headers scripts/build.py generates before the runner build. With
+      # no ROM, the map names table and the Japanese plan come out empty.
+      - name: Generate the hooks' headers
+        shell: bash
+        run: |
+          python scripts/gen-lang.py
+          python scripts/gen-map-names.py
+          python -c "import sys; sys.path.insert(0, 'scripts'); import build; build.write_ja_plan_inc()"
+
       # The hooks compile from source includes alone; on Windows with the
       # target and flags scripts/build.py uses there.
       - name: Compile every hook
