@@ -1,0 +1,1840 @@
+{
+ "extended_sha1": "44090ba0d2a46308057047dc72f5d74605700770",
+ "extended_size": 536870912,
+ "game_code": "YDQP",
+ "title": "DRAGONQUEST9",
+ "data": {
+  "changed": [
+   "data/data/ani/bgds.gp2",
+   "data/data/bin/bstr.gp2",
+   "data/data/bin/menu/bm_dama.gp2",
+   "data/data/bin/menu/bm_lui.gp2",
+   "data/data/bin/menu/bm_tuyo.gp2",
+   "data/data/bin/menu/sta_skl.gp2",
+   "data/data/bin/menu/str_btl.gp2",
+   "data/data/bin/menu/str_daj.gp2",
+   "data/data/bin/menu/str_dam.gp2",
+   "data/data/bin/menu/str_op.gp2",
+   "data/data/bin/menu/str_sli.gp2",
+   "data/data/bin/menu/str_sta.gp2",
+   "data/data/bin/menu/str_su.gp2",
+   "data/data/bin/menu/str_tm.gp2",
+   "data/data/bin/menu/tm_st.gp2",
+   "data/data/bin/profstr.gp2",
+   "data/data/bin/recipe.gp2",
+   "data/data/bin/str_bres.gp2",
+   "data/data/bin/str_sklc.gp2",
+   "data/data/bin/tlkpcstr.gp2",
+   "data/data/bin/ttldata.gp2",
+   "data/data/bin/ttlname.gp2",
+   "data/data/bin/ttlname0.gp2",
+   "data/data/bin/ttlname1.gp2",
+   "data/data/event/eventbattle.bin",
+   "data/data/event/eventlist6.bin",
+   "data/data/pack_lv5/chara_pc.gp2",
+   "data/data/pack_lv5/chara_pd.gp2",
+   "data/data/pack_lv5/enemy.gp2",
+   "data/data/prm/actdt_a.gp2",
+   "data/data/prm/actdt_b.gp2",
+   "data/data/prm/actexp.gp2",
+   "data/data/prm/actmsg.gp2",
+   "data/data/prm/fld_mondata.bin",
+   "data/data/prm/itembtlprm.nat",
+   "data/data/prm/itemdt.gp2",
+   "data/data/prm/itemdt_a.gp2",
+   "data/data/prm/itemdt_b.gp2",
+   "data/data/prm/itemdt_d.gp2",
+   "data/data/prm/itemdt_h.gp2",
+   "data/data/prm/itemdt_l.gp2",
+   "data/data/prm/itemdt_s.gp2",
+   "data/data/prm/itemdt_t.gp2",
+   "data/data/prm/itemdt_u.gp2",
+   "data/data/prm/itemdt_w.gp2",
+   "data/data/prm/itemexpl.gp2",
+   "data/data/prm/iteminfo_de.gp2",
+   "data/data/prm/iteminfo_en.gp2",
+   "data/data/prm/iteminfo_es.gp2",
+   "data/data/prm/iteminfo_fr.gp2",
+   "data/data/prm/iteminfo_it.gp2",
+   "data/data/prm/itemname.gp2",
+   "data/data/prm/itemsort.gp2",
+   "data/data/prm/level11.bin",
+   "data/data/prm/level6.bin",
+   "data/data/prm/mon_btldata.nat",
+   "data/data/prm/mon_data.gp2",
+   "data/data/prm/mon_moddata.nat",
+   "data/data/prm/mons_dmy.bin",
+   "data/data/prm/mons_info2.nat",
+   "data/data/prm/skilltable.bin",
+   "data/data/prm/skl_art.gp2",
+   "data/data/prm/sklname.gp2",
+   "data/data/prm/spelltable.bin",
+   "data/data/scenario/C02.npc",
+   "data/data/scenario/C02K0.gp2",
+   "data/data/scenario/C02Q0.gp2",
+   "data/data/scenario/C02S0.gp2",
+   "data/data/scenario/F.npc",
+   "data/data/scenario/F34L0.gp2",
+   "data/data/scenario/F34M0.gp2",
+   "data/data/scenario/F34N0.gp2",
+   "data/data/scenario/F34O0.gp2",
+   "data/data/scenario/F34Q0.gp2",
+   "data/data/scenario/M01.npc",
+   "data/data/scenario/M01Q0.gp2",
+   "data/data/scenario/M12.npc",
+   "data/data/scenario/M12Q0.gp2",
+   "data/data/scenario/M13.npc",
+   "data/data/scenario/M13L0.gp2",
+   "data/data/scenario/M13M0.gp2",
+   "data/data/scenario/M13N0.gp2",
+   "data/data/scenario/M13O0.gp2",
+   "data/data/scenario/M13Q0.gp2",
+   "data/data/scenario/R01Q0.gp2",
+   "data/data/scenario/R02Q0.gp2",
+   "data/data/scenario/R03Q0.gp2",
+   "data/data/scenario/R04Q0.gp2",
+   "data/data/scenario/R05Q0.gp2",
+   "data/data/scenario/X02F0.gp2",
+   "data/data/scenario/X02G0.gp2",
+   "data/data/scenario/X02K0.gp2",
+   "data/data/scenario/X02Q0.gp2",
+   "data/data/scenario/btl_qmes.gp2",
+   "data/data/scenario/cmtFileTbl.bin",
+   "data/data/scenario/quest_btl_3.stb",
+   "data/data/scenario/questidtbl.bin",
+   "data/data/scenario/questmsg.gp2",
+   "data/data/scenario/questorder3.bin",
+   "data/data/scenario/str_ol.gp2",
+   "data/data/scenario/triggerC01.bin",
+   "data/data/scenario/triggerC02.bin",
+   "data/data/scenario/triggerD08.bin",
+   "data/data/scenario/triggerF.bin",
+   "data/data/scenario/triggerM01.bin",
+   "data/data/scenario/triggerM09.bin",
+   "data/data/scenario/triggerM10.bin",
+   "data/data/scenario/triggerM12.bin",
+   "data/data/scenario/triggerO01.bin",
+   "data/data/scenario/triggerR01.bin",
+   "data/data/scenario/triggerR02.bin",
+   "data/data/scenario/triggerR03.bin",
+   "data/data/scenario/triggerR04.bin",
+   "data/data/scenario/triggerR05.bin",
+   "data/data/skill/actskl.nsarc",
+   "data/data/tmap/param.pac",
+   "data/data/tmap/tdata.gp2"
+  ],
+  "added": [
+   "data/data/ani/d_b901.spr",
+   "data/data/ani/d_b902.spr",
+   "data/data/ani/d_g902.spr",
+   "data/data/ani/d_i291.spr",
+   "data/data/ani/d_i500.spr",
+   "data/data/ani/d_i501.spr",
+   "data/data/ani/d_i502.spr",
+   "data/data/ani/d_m150.spr",
+   "data/data/ani/d_m450.spr",
+   "data/data/ani/d_p900.spr",
+   "data/data/ani/d_r900.spr",
+   "data/data/ani/d_r903.spr",
+   "data/data/ani/d_s503.spr",
+   "data/data/ani/d_s504.spr",
+   "data/data/ani/d_w920.spr",
+   "data/data/ani/d_w921.spr",
+   "data/data/ani/d_w922.spr",
+   "data/data/ani/d_w923.spr",
+   "data/data/ani/d_w924.spr",
+   "data/data/ani/d_w925.spr",
+   "data/data/ani/d_w927.spr",
+   "data/data/ani/d_w928.spr",
+   "data/data/ani/d_w929.spr",
+   "data/data/ani/d_w930.spr",
+   "data/data/ani/d_w931.spr",
+   "data/data/ani/d_w932.spr",
+   "data/data/chara/ms_heros_te.chr",
+   "data/data/chara_sub/e002.chr",
+   "data/data/chara_sub/e003.chr",
+   "data/data/chara_sub/s300.chr",
+   "data/data/chara_sub/s301.chr",
+   "data/data/effect/el2301.chr",
+   "data/data/effect/em1199.chr",
+   "data/data/effect/et9570.chr",
+   "data/data/event/ev16397.gp2",
+   "data/data/event/ev16398.gp2",
+   "data/data/event/ev16399.gp2",
+   "data/data/menu/bg_dqx.pac",
+   "unnamed/7555.bin"
+  ],
+  "removed": []
+ },
+ "data_used_by_repo": {
+  "chara_pd.gp2": [
+   "src/hooks/appearance_edit.cpp"
+  ],
+  "bm_lui.gp2": [
+   "src/hooks/appearance_edit.cpp",
+   "scripts/ja-strings.toml",
+   "scripts/ja-files.toml"
+  ],
+  "actdt_a.gp2": [
+   "src/hooks/language.cpp",
+   "scripts/ja-files.toml"
+  ],
+  "str_tm.gp2": [
+   "src/hooks/language.cpp",
+   "scripts/ja-strings.toml"
+  ],
+  "str_op.gp2": [
+   "src/hooks/language.cpp"
+  ],
+  "iteminfo_en.gp2": [
+   "scripts/ja-map.py"
+  ],
+  "iteminfo_fr.gp2": [
+   "scripts/ja-convert.py"
+  ],
+  "tdata.gp2": [
+   "scripts/ja-convert.py",
+   "scripts/ja-files.toml"
+  ],
+  "chara_pc.gp2": [
+   "scripts/ja-convert.py"
+  ],
+  "tlkpcstr.gp2": [
+   "scripts/ja-strings.toml"
+  ],
+  "str_dam.gp2": [
+   "scripts/ja-strings.toml"
+  ],
+  "str_bres.gp2": [
+   "scripts/ja-strings.toml",
+   "scripts/ja-files.toml"
+  ],
+  "str_ol.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "sklname.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_h.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "ttlname0.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_b.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemexpl.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "ttlname.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "tm_st.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_t.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "str_sklc.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "mon_data.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "bm_tuyo.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "ttldata.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_l.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_u.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "skl_art.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_s.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemsort.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "bgds.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "recipe.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "profstr.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_d.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "actdt_b.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "bm_dama.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "questmsg.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "sta_skl.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "ttlname1.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_w.gp2": [
+   "scripts/ja-files.toml"
+  ],
+  "itemdt_a.gp2": [
+   "scripts/ja-files.toml"
+  ]
+ },
+ "autoloads": {
+  "orig": [
+   {
+    "ram": 33521664,
+    "size": 5952,
+    "bss": 23360,
+    "file_offset": 994912,
+    "name": "itcm"
+   },
+   {
+    "ram": 41811968,
+    "size": 96,
+    "bss": 32,
+    "file_offset": 1000864,
+    "name": "dtcm"
+   }
+  ],
+  "ext": [
+   {
+    "ram": 33521664,
+    "size": 32768,
+    "bss": 0,
+    "file_offset": 994912,
+    "name": "itcm"
+   },
+   {
+    "ram": 41811968,
+    "size": 96,
+    "bss": 32,
+    "file_offset": 1027680,
+    "name": "dtcm"
+   }
+  ]
+ },
+ "overlays": {
+  "orig": [
+   {
+    "id": 0,
+    "ram": 34944736,
+    "size": 199488,
+    "bss": 128,
+    "file_id": 0,
+    "compressed": true
+   },
+   {
+    "id": 1,
+    "ram": 34944736,
+    "size": 74016,
+    "bss": 5408,
+    "file_id": 1,
+    "compressed": true
+   },
+   {
+    "id": 2,
+    "ram": 34944736,
+    "size": 105664,
+    "bss": 32,
+    "file_id": 2,
+    "compressed": true
+   },
+   {
+    "id": 3,
+    "ram": 34944736,
+    "size": 185792,
+    "bss": 160,
+    "file_id": 3,
+    "compressed": true
+   },
+   {
+    "id": 4,
+    "ram": 34944736,
+    "size": 119008,
+    "bss": 2208,
+    "file_id": 4,
+    "compressed": true
+   },
+   {
+    "id": 5,
+    "ram": 34944736,
+    "size": 38720,
+    "bss": 0,
+    "file_id": 5,
+    "compressed": true
+   },
+   {
+    "id": 6,
+    "ram": 34944736,
+    "size": 52384,
+    "bss": 32,
+    "file_id": 6,
+    "compressed": true
+   },
+   {
+    "id": 7,
+    "ram": 35144352,
+    "size": 32,
+    "bss": 0,
+    "file_id": 7,
+    "compressed": true
+   },
+   {
+    "id": 8,
+    "ram": 35144352,
+    "size": 29440,
+    "bss": 0,
+    "file_id": 8,
+    "compressed": true
+   },
+   {
+    "id": 9,
+    "ram": 35144352,
+    "size": 27328,
+    "bss": 0,
+    "file_id": 9,
+    "compressed": true
+   },
+   {
+    "id": 10,
+    "ram": 35144352,
+    "size": 2080,
+    "bss": 0,
+    "file_id": 10,
+    "compressed": true
+   },
+   {
+    "id": 11,
+    "ram": 35144352,
+    "size": 18656,
+    "bss": 0,
+    "file_id": 11,
+    "compressed": true
+   },
+   {
+    "id": 12,
+    "ram": 35144352,
+    "size": 28800,
+    "bss": 0,
+    "file_id": 12,
+    "compressed": true
+   },
+   {
+    "id": 13,
+    "ram": 35144352,
+    "size": 15424,
+    "bss": 0,
+    "file_id": 13,
+    "compressed": true
+   },
+   {
+    "id": 14,
+    "ram": 35144352,
+    "size": 21856,
+    "bss": 32,
+    "file_id": 14,
+    "compressed": true
+   },
+   {
+    "id": 15,
+    "ram": 35173792,
+    "size": 36800,
+    "bss": 160,
+    "file_id": 15,
+    "compressed": true
+   },
+   {
+    "id": 16,
+    "ram": 35173792,
+    "size": 72480,
+    "bss": 320,
+    "file_id": 16,
+    "compressed": true
+   },
+   {
+    "id": 17,
+    "ram": 35173792,
+    "size": 314688,
+    "bss": 1888,
+    "file_id": 17,
+    "compressed": true
+   },
+   {
+    "id": 18,
+    "ram": 35173792,
+    "size": 32,
+    "bss": 0,
+    "file_id": 18,
+    "compressed": true
+   },
+   {
+    "id": 19,
+    "ram": 35173792,
+    "size": 3456,
+    "bss": 0,
+    "file_id": 19,
+    "compressed": true
+   },
+   {
+    "id": 20,
+    "ram": 35173792,
+    "size": 10112,
+    "bss": 0,
+    "file_id": 20,
+    "compressed": true
+   },
+   {
+    "id": 21,
+    "ram": 35173792,
+    "size": 1600,
+    "bss": 0,
+    "file_id": 21,
+    "compressed": true
+   },
+   {
+    "id": 22,
+    "ram": 35490368,
+    "size": 32,
+    "bss": 0,
+    "file_id": 22,
+    "compressed": true
+   },
+   {
+    "id": 23,
+    "ram": 35490368,
+    "size": 159648,
+    "bss": 1376,
+    "file_id": 23,
+    "compressed": true
+   },
+   {
+    "id": 24,
+    "ram": 35490368,
+    "size": 161536,
+    "bss": 32,
+    "file_id": 24,
+    "compressed": true
+   },
+   {
+    "id": 25,
+    "ram": 35490368,
+    "size": 93984,
+    "bss": 128,
+    "file_id": 25,
+    "compressed": true
+   },
+   {
+    "id": 26,
+    "ram": 35490368,
+    "size": 25792,
+    "bss": 32,
+    "file_id": 26,
+    "compressed": true
+   },
+   {
+    "id": 27,
+    "ram": 35490368,
+    "size": 20192,
+    "bss": 23328,
+    "file_id": 27,
+    "compressed": true
+   },
+   {
+    "id": 28,
+    "ram": 35490368,
+    "size": 4256,
+    "bss": 256,
+    "file_id": 28,
+    "compressed": true
+   },
+   {
+    "id": 29,
+    "ram": 35490368,
+    "size": 7840,
+    "bss": 32,
+    "file_id": 29,
+    "compressed": true
+   },
+   {
+    "id": 30,
+    "ram": 35490368,
+    "size": 4640,
+    "bss": 0,
+    "file_id": 30,
+    "compressed": true
+   },
+   {
+    "id": 31,
+    "ram": 35651936,
+    "size": 313376,
+    "bss": 285568,
+    "file_id": 31,
+    "compressed": true
+   },
+   {
+    "id": 32,
+    "ram": 35651936,
+    "size": 32,
+    "bss": 663552,
+    "file_id": 32,
+    "compressed": true
+   },
+   {
+    "id": 33,
+    "ram": 36315520,
+    "size": 2208,
+    "bss": 1952,
+    "file_id": 33,
+    "compressed": true
+   },
+   {
+    "id": 34,
+    "ram": 36315520,
+    "size": 2272,
+    "bss": 1952,
+    "file_id": 34,
+    "compressed": true
+   }
+  ],
+  "ext": [
+   {
+    "id": 0,
+    "ram": 34944736,
+    "size": 199488,
+    "bss": 128,
+    "file_id": 0,
+    "compressed": true
+   },
+   {
+    "id": 1,
+    "ram": 34944736,
+    "size": 74016,
+    "bss": 5408,
+    "file_id": 1,
+    "compressed": true
+   },
+   {
+    "id": 2,
+    "ram": 34944736,
+    "size": 105664,
+    "bss": 32,
+    "file_id": 2,
+    "compressed": true
+   },
+   {
+    "id": 3,
+    "ram": 34944736,
+    "size": 185792,
+    "bss": 160,
+    "file_id": 3,
+    "compressed": true
+   },
+   {
+    "id": 4,
+    "ram": 34944736,
+    "size": 119008,
+    "bss": 2208,
+    "file_id": 4,
+    "compressed": true
+   },
+   {
+    "id": 5,
+    "ram": 34944736,
+    "size": 38720,
+    "bss": 0,
+    "file_id": 5,
+    "compressed": true
+   },
+   {
+    "id": 6,
+    "ram": 34944736,
+    "size": 52384,
+    "bss": 32,
+    "file_id": 6,
+    "compressed": true
+   },
+   {
+    "id": 7,
+    "ram": 35144352,
+    "size": 32,
+    "bss": 0,
+    "file_id": 7,
+    "compressed": true
+   },
+   {
+    "id": 8,
+    "ram": 35144352,
+    "size": 29440,
+    "bss": 0,
+    "file_id": 8,
+    "compressed": true
+   },
+   {
+    "id": 9,
+    "ram": 35144352,
+    "size": 27328,
+    "bss": 0,
+    "file_id": 9,
+    "compressed": true
+   },
+   {
+    "id": 10,
+    "ram": 35144352,
+    "size": 2080,
+    "bss": 0,
+    "file_id": 10,
+    "compressed": true
+   },
+   {
+    "id": 11,
+    "ram": 35144352,
+    "size": 18656,
+    "bss": 0,
+    "file_id": 11,
+    "compressed": true
+   },
+   {
+    "id": 12,
+    "ram": 35144352,
+    "size": 28800,
+    "bss": 0,
+    "file_id": 12,
+    "compressed": true
+   },
+   {
+    "id": 13,
+    "ram": 35144352,
+    "size": 15424,
+    "bss": 0,
+    "file_id": 13,
+    "compressed": true
+   },
+   {
+    "id": 14,
+    "ram": 35144352,
+    "size": 21856,
+    "bss": 32,
+    "file_id": 14,
+    "compressed": true
+   },
+   {
+    "id": 15,
+    "ram": 35173792,
+    "size": 36800,
+    "bss": 160,
+    "file_id": 15,
+    "compressed": true
+   },
+   {
+    "id": 16,
+    "ram": 35173792,
+    "size": 72480,
+    "bss": 320,
+    "file_id": 16,
+    "compressed": true
+   },
+   {
+    "id": 17,
+    "ram": 35173792,
+    "size": 314688,
+    "bss": 1888,
+    "file_id": 17,
+    "compressed": true
+   },
+   {
+    "id": 18,
+    "ram": 35173792,
+    "size": 32,
+    "bss": 0,
+    "file_id": 18,
+    "compressed": true
+   },
+   {
+    "id": 19,
+    "ram": 35173792,
+    "size": 3456,
+    "bss": 0,
+    "file_id": 19,
+    "compressed": true
+   },
+   {
+    "id": 20,
+    "ram": 35173792,
+    "size": 10112,
+    "bss": 0,
+    "file_id": 20,
+    "compressed": true
+   },
+   {
+    "id": 21,
+    "ram": 35173792,
+    "size": 1600,
+    "bss": 0,
+    "file_id": 21,
+    "compressed": true
+   },
+   {
+    "id": 22,
+    "ram": 35490368,
+    "size": 32,
+    "bss": 0,
+    "file_id": 22,
+    "compressed": true
+   },
+   {
+    "id": 23,
+    "ram": 35490368,
+    "size": 159648,
+    "bss": 1376,
+    "file_id": 23,
+    "compressed": true
+   },
+   {
+    "id": 24,
+    "ram": 35490368,
+    "size": 161536,
+    "bss": 32,
+    "file_id": 24,
+    "compressed": true
+   },
+   {
+    "id": 25,
+    "ram": 35490368,
+    "size": 93984,
+    "bss": 128,
+    "file_id": 25,
+    "compressed": true
+   },
+   {
+    "id": 26,
+    "ram": 35490368,
+    "size": 25792,
+    "bss": 32,
+    "file_id": 26,
+    "compressed": true
+   },
+   {
+    "id": 27,
+    "ram": 35490368,
+    "size": 20192,
+    "bss": 23328,
+    "file_id": 27,
+    "compressed": true
+   },
+   {
+    "id": 28,
+    "ram": 35490368,
+    "size": 4256,
+    "bss": 256,
+    "file_id": 28,
+    "compressed": true
+   },
+   {
+    "id": 29,
+    "ram": 35490368,
+    "size": 8072,
+    "bss": 0,
+    "file_id": 29,
+    "compressed": false
+   },
+   {
+    "id": 30,
+    "ram": 35490368,
+    "size": 4640,
+    "bss": 0,
+    "file_id": 30,
+    "compressed": true
+   },
+   {
+    "id": 31,
+    "ram": 35651936,
+    "size": 313376,
+    "bss": 285568,
+    "file_id": 31,
+    "compressed": true
+   },
+   {
+    "id": 32,
+    "ram": 35651936,
+    "size": 663584,
+    "bss": 0,
+    "file_id": 32,
+    "compressed": true
+   },
+   {
+    "id": 33,
+    "ram": 36315520,
+    "size": 4216,
+    "bss": 0,
+    "file_id": 33,
+    "compressed": true
+   },
+   {
+    "id": 34,
+    "ram": 36315520,
+    "size": 2272,
+    "bss": 1952,
+    "file_id": 34,
+    "compressed": true
+   },
+   {
+    "id": 35,
+    "ram": 42991616,
+    "size": 904,
+    "bss": 0,
+    "file_id": 7554,
+    "compressed": false
+   }
+  ]
+ },
+ "code": {
+  "arm9": {
+   "ram": 33554432,
+   "orig_ram": 33554432,
+   "orig_size": 994912,
+   "size": 994912,
+   "spans": [
+    [
+     33557408,
+     33557414
+    ],
+    [
+     33557736,
+     33557738
+    ],
+    [
+     33624972,
+     33624976
+    ],
+    [
+     33942120,
+     33942121
+    ],
+    [
+     33946532,
+     33946535
+    ],
+    [
+     33951096,
+     33951144
+    ],
+    [
+     33954920,
+     33954923
+    ],
+    [
+     33955128,
+     33955131
+    ],
+    [
+     34005744,
+     34005804
+    ],
+    [
+     34062960,
+     34062968
+    ],
+    [
+     34062992,
+     34062996
+    ],
+    [
+     34063016,
+     34063032
+    ],
+    [
+     34063056,
+     34063060
+    ],
+    [
+     34065021,
+     34065033
+    ],
+    [
+     34065768,
+     34065771
+    ],
+    [
+     34103236,
+     34104208
+    ],
+    [
+     34104924,
+     34104927
+    ],
+    [
+     34105008,
+     34105011
+    ],
+    [
+     34122028,
+     34122032
+    ],
+    [
+     34186604,
+     34186660
+    ],
+    [
+     34194136,
+     34194138
+    ],
+    [
+     34212144,
+     34212168
+    ],
+    [
+     34223984,
+     34223986
+    ],
+    [
+     34224076,
+     34224078
+    ],
+    [
+     34224280,
+     34224282
+    ],
+    [
+     34224360,
+     34224362
+    ],
+    [
+     34225909,
+     34225988
+    ],
+    [
+     34226036,
+     34226092
+    ],
+    [
+     34226389,
+     34226420
+    ],
+    [
+     34227552,
+     34227632
+    ],
+    [
+     34234184,
+     34234185
+    ],
+    [
+     34248512,
+     34248516
+    ],
+    [
+     34248540,
+     34248543
+    ],
+    [
+     34248640,
+     34248643
+    ],
+    [
+     34248772,
+     34248775
+    ],
+    [
+     34250968,
+     34250971
+    ],
+    [
+     34251360,
+     34251362
+    ],
+    [
+     34251444,
+     34251447
+    ],
+    [
+     34251592,
+     34251594
+    ],
+    [
+     34254520,
+     34254523
+    ],
+    [
+     34254632,
+     34254635
+    ],
+    [
+     34256936,
+     34256939
+    ],
+    [
+     34257180,
+     34257183
+    ],
+    [
+     34258188,
+     34258191
+    ],
+    [
+     34375048,
+     34375052
+    ],
+    [
+     34507284,
+     34507327
+    ],
+    [
+     34507440,
+     34507540
+    ],
+    [
+     34531215,
+     34531218
+    ],
+    [
+     34543520,
+     34543523
+    ]
+   ]
+  },
+  "itcm": {
+   "ram": 33521664,
+   "orig_ram": 33521664,
+   "orig_size": 5952,
+   "size": 32768,
+   "spans": []
+  },
+  "ov0": {
+   "ram": 34944736,
+   "orig_ram": 34944736,
+   "orig_size": 199488,
+   "size": 199488,
+   "spans": [
+    [
+     34953404,
+     34953407
+    ],
+    [
+     34956084,
+     34956088
+    ],
+    [
+     34961868,
+     34961871
+    ],
+    [
+     34993700,
+     34993708
+    ],
+    [
+     34993732,
+     34993740
+    ],
+    [
+     35075552,
+     35075556
+    ],
+    [
+     35092708,
+     35092711
+    ],
+    [
+     35092760,
+     35092763
+    ],
+    [
+     35093952,
+     35093955
+    ],
+    [
+     35093992,
+     35093995
+    ],
+    [
+     35095084,
+     35095088
+    ],
+    [
+     35095544,
+     35095548
+    ],
+    [
+     35115884,
+     35115888
+    ],
+    [
+     35116148,
+     35116152
+    ],
+    [
+     35116316,
+     35116320
+    ],
+    [
+     35116440,
+     35116444
+    ],
+    [
+     35116720,
+     35116724
+    ],
+    [
+     35117340,
+     35117344
+    ],
+    [
+     35117436,
+     35117440
+    ],
+    [
+     35132920,
+     35132924
+    ]
+   ]
+  },
+  "ov2": {
+   "ram": 34944736,
+   "orig_ram": 34944736,
+   "orig_size": 105664,
+   "size": 105664,
+   "spans": [
+    [
+     34950488,
+     34950505
+    ],
+    [
+     34950580,
+     34950597
+    ],
+    [
+     34959544,
+     34959552
+    ],
+    [
+     34959568,
+     34959591
+    ],
+    [
+     34959700,
+     34959703
+    ],
+    [
+     34961204,
+     34961207
+    ],
+    [
+     34976756,
+     34976758
+    ],
+    [
+     34976776,
+     34976777
+    ],
+    [
+     34977056,
+     34977058
+    ],
+    [
+     34977076,
+     34977077
+    ],
+    [
+     34980880,
+     34980883
+    ],
+    [
+     34981868,
+     34981871
+    ],
+    [
+     34982472,
+     34982475
+    ],
+    [
+     34982824,
+     34982832
+    ],
+    [
+     34985992,
+     34985995
+    ],
+    [
+     34986508,
+     34986516
+    ],
+    [
+     34994696,
+     34994699
+    ],
+    [
+     35006052,
+     35006056
+    ],
+    [
+     35007468,
+     35007472
+    ],
+    [
+     35014776,
+     35014779
+    ],
+    [
+     35014808,
+     35014811
+    ],
+    [
+     35028056,
+     35028060
+    ],
+    [
+     35028944,
+     35028948
+    ]
+   ]
+  },
+  "ov3": {
+   "ram": 34944736,
+   "orig_ram": 34944736,
+   "orig_size": 185792,
+   "size": 185792,
+   "spans": [
+    [
+     34959136,
+     34959140
+    ],
+    [
+     34961080,
+     34961084
+    ],
+    [
+     34964540,
+     34964544
+    ],
+    [
+     35078413,
+     35078414
+    ],
+    [
+     35091404,
+     35091407
+    ],
+    [
+     35092724,
+     35092727
+    ],
+    [
+     35093432,
+     35093440
+    ],
+    [
+     35094272,
+     35094288
+    ],
+    [
+     35099988,
+     35099992
+    ],
+    [
+     35100748,
+     35100752
+    ],
+    [
+     35102996,
+     35103004
+    ],
+    [
+     35105776,
+     35105784
+    ]
+   ]
+  },
+  "ov4": {
+   "ram": 34944736,
+   "orig_ram": 34944736,
+   "orig_size": 119008,
+   "size": 119008,
+   "spans": [
+    [
+     34972548,
+     34972556
+    ],
+    [
+     34973672,
+     34973680
+    ],
+    [
+     34974720,
+     34974728
+    ],
+    [
+     35012868,
+     35012869
+    ],
+    [
+     35059904,
+     35059928
+    ],
+    [
+     35060176,
+     35060216
+    ]
+   ]
+  },
+  "ov5": {
+   "ram": 34944736,
+   "orig_ram": 34944736,
+   "orig_size": 38720,
+   "size": 38720,
+   "spans": [
+    [
+     34945660,
+     34945705
+    ],
+    [
+     34981172,
+     34981174
+    ],
+    [
+     34981508,
+     34981510
+    ],
+    [
+     34981532,
+     34981533
+    ],
+    [
+     34981572,
+     34981574
+    ],
+    [
+     34982172,
+     34982174
+    ],
+    [
+     34982256,
+     34982258
+    ],
+    [
+     34982292,
+     34982294
+    ],
+    [
+     34982712,
+     34982714
+    ]
+   ]
+  },
+  "ov6": {
+   "ram": 34944736,
+   "orig_ram": 34944736,
+   "orig_size": 52384,
+   "size": 52384,
+   "spans": [
+    [
+     34947388,
+     34947389
+    ],
+    [
+     34947416,
+     34947417
+    ],
+    [
+     34947605,
+     34947629
+    ],
+    [
+     34947680,
+     34947681
+    ],
+    [
+     34967164,
+     34967180
+    ],
+    [
+     34967204,
+     34967205
+    ],
+    [
+     34995061,
+     34995063
+    ],
+    [
+     34996222,
+     34996239
+    ],
+    [
+     34996317,
+     34996318
+    ]
+   ]
+  },
+  "ov17": {
+   "ram": 35173792,
+   "orig_ram": 35173792,
+   "orig_size": 314688,
+   "size": 314688,
+   "spans": [
+    [
+     35228440,
+     35228443
+    ],
+    [
+     35228884,
+     35228888
+    ],
+    [
+     35263836,
+     35263839
+    ],
+    [
+     35264581,
+     35264582
+    ],
+    [
+     35281189,
+     35281190
+    ],
+    [
+     35329908,
+     35329909
+    ],
+    [
+     35331217,
+     35331219
+    ],
+    [
+     35344064,
+     35344067
+    ],
+    [
+     35355756,
+     35355759
+    ],
+    [
+     35381680,
+     35381683
+    ],
+    [
+     35381908,
+     35381911
+    ],
+    [
+     35381996,
+     35381999
+    ],
+    [
+     35382068,
+     35382071
+    ],
+    [
+     35423740,
+     35423744
+    ],
+    [
+     35482097,
+     35482098
+    ],
+    [
+     35482237,
+     35482238
+    ]
+   ]
+  },
+  "ov20": {
+   "ram": 35173792,
+   "orig_ram": 35173792,
+   "orig_size": 10112,
+   "size": 10112,
+   "spans": [
+    [
+     35177184,
+     35177188
+    ],
+    [
+     35177436,
+     35177440
+    ],
+    [
+     35181784,
+     35181788
+    ]
+   ]
+  },
+  "ov23": {
+   "ram": 35490368,
+   "orig_ram": 35490368,
+   "orig_size": 159648,
+   "size": 159648,
+   "spans": [
+    [
+     35505999,
+     35506000
+    ],
+    [
+     35506148,
+     35506155
+    ],
+    [
+     35506296,
+     35506300
+    ],
+    [
+     35519715,
+     35519716
+    ],
+    [
+     35602640,
+     35602643
+    ],
+    [
+     35602780,
+     35602783
+    ],
+    [
+     35635670,
+     35635671
+    ]
+   ]
+  },
+  "ov24": {
+   "ram": 35490368,
+   "orig_ram": 35490368,
+   "orig_size": 161536,
+   "size": 161536,
+   "spans": [
+    [
+     35567116,
+     35567140
+    ],
+    [
+     35649016,
+     35649020
+    ],
+    [
+     35649248,
+     35649252
+    ]
+   ]
+  },
+  "ov25": {
+   "ram": 35490368,
+   "orig_ram": 35490368,
+   "orig_size": 93984,
+   "size": 93984,
+   "spans": [
+    [
+     35497952,
+     35498016
+    ]
+   ]
+  },
+  "ov29": {
+   "ram": 35490368,
+   "orig_ram": 35490368,
+   "orig_size": 7840,
+   "size": 8072,
+   "spans": []
+  },
+  "ov32": {
+   "ram": 35651936,
+   "orig_ram": 35651936,
+   "orig_size": 32,
+   "size": 663584,
+   "spans": []
+  },
+  "ov33": {
+   "ram": 36315520,
+   "orig_ram": 36315520,
+   "orig_size": 2208,
+   "size": 4216,
+   "spans": []
+  },
+  "ov35": {
+   "ram": 42991616,
+   "new": true,
+   "size": 904,
+   "spans": []
+  }
+ },
+ "new_regions": [
+  [
+   "itcm",
+   33550976,
+   33551488
+  ],
+  [
+   "itcm",
+   33551688,
+   33553148
+  ],
+  [
+   "itcm",
+   33554384,
+   33554432
+  ],
+  [
+   "ov29",
+   35498240,
+   35498440
+  ],
+  [
+   "ov32",
+   36307328,
+   36307430
+  ],
+  [
+   "ov32",
+   36307512,
+   36315448
+  ],
+  [
+   "ov33",
+   36319680,
+   36319736
+  ],
+  [
+   "ov35",
+   42991616,
+   42992520
+  ]
+ ],
+ "save_offsets": [
+  [
+   "itcm",
+   33551256,
+   28944
+  ],
+  [
+   "itcm",
+   33552956,
+   28672
+  ],
+  [
+   "itcm",
+   33552976,
+   29052
+  ],
+  [
+   "itcm",
+   33553092,
+   28944
+  ],
+  [
+   "itcm",
+   33553112,
+   28736
+  ],
+  [
+   "ov32",
+   36315332,
+   31500
+  ]
+ ],
+ "hook_configs_to_resha": [
+  "dq9_arm9.toml",
+  "dq9_arm9_ov000.toml",
+  "dq9_arm9_ov002.toml",
+  "dq9_arm9_ov003.toml",
+  "dq9_arm9_ov004.toml",
+  "dq9_arm9_ov005.toml",
+  "dq9_arm9_ov006.toml",
+  "dq9_arm9_ov017.toml",
+  "dq9_arm9_ov020.toml",
+  "dq9_arm9_ov023.toml",
+  "dq9_arm9_ov024.toml"
+ ],
+ "findings": [
+  [
+   "NOTE",
+   "37 changed data files are only read by the Japanese conversion (scripts/ja-*): matters only for a Japanese Extended"
+  ],
+  [
+   "WORK",
+   "data file actdt_a.gp2 changed and is read by src/hooks/language.cpp: check it still parses"
+  ],
+  [
+   "WORK",
+   "data file bm_lui.gp2 changed and is read by src/hooks/appearance_edit.cpp: check it still parses"
+  ],
+  [
+   "WORK",
+   "data file chara_pd.gp2 changed and is read by src/hooks/appearance_edit.cpp: check it still parses"
+  ],
+  [
+   "WORK",
+   "data file str_op.gp2 changed and is read by src/hooks/language.cpp: check it still parses"
+  ],
+  [
+   "WORK",
+   "data file str_tm.gp2 changed and is read by src/hooks/language.cpp: check it still parses"
+  ],
+  [
+   "WORK",
+   "itcm block at 0x01FF8000: size 0x1740 -> 0x8000, bss 0x5b40 -> 0x0: new code or data there"
+  ],
+  [
+   "WORK",
+   "ov29: size 7840 -> 8072"
+  ],
+  [
+   "WORK",
+   "ov29: bss 32 -> 0"
+  ],
+  [
+   "WORK",
+   "ov29: compressed True -> False"
+  ],
+  [
+   "WORK",
+   "ov32: size 32 -> 663584"
+  ],
+  [
+   "WORK",
+   "ov32: bss 663552 -> 0"
+  ],
+  [
+   "WORK",
+   "ov33: size 2208 -> 4216"
+  ],
+  [
+   "WORK",
+   "ov33: bss 1952 -> 0"
+  ],
+  [
+   "WORK",
+   "new overlay ov35 at 0x02900000, 0x388 bytes, above the DS's 4 MB: static_scan_dq9.py and prepare_dq9.py skip it, the runner mirrors it"
+  ],
+  [
+   "CHECK",
+   "ov32 0x022A20C4: 0x7b0c would be in the quest list, copy 1 (quest_limit.cpp kTails), if it is a save offset (see patches.txt: is it passed to the save read/write?)"
+  ],
+  [
+   "WORK",
+   "11 hook configs need the new bank SHA-1: dq9_arm9.toml, dq9_arm9_ov000.toml, dq9_arm9_ov002.toml, dq9_arm9_ov003.toml, dq9_arm9_ov004.toml, dq9_arm9_ov005.toml, dq9_arm9_ov006.toml, dq9_arm9_ov017.toml, dq9_arm9_ov020.toml, dq9_arm9_ov023.toml, dq9_arm9_ov024.toml"
+  ],
+  [
+   "WORK",
+   "ov29 is 0x1f88 bytes; tools/ov029_unprotect.py expects 0x1EA0"
+  ],
+  [
+   "WORK",
+   "ROM is 0x20000000 bytes; game.toml rom_size is 0x10000000"
+  ]
+ ]
+}
