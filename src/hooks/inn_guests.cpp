@@ -40,6 +40,7 @@
 #include "gpu3d.h"
 #include "io.h"
 #include "title_hooks.h"
+#include "title_ram.h"
 
 namespace {
 
@@ -49,9 +50,8 @@ constexpr uint32_t kSlotTable = 0x020F33D8u;  // 0x0200F398(); entry id at +8+4*
 constexpr uint32_t kHeapRootList = 0x0210A000u;  // NNS heap root list
 constexpr uint32_t kFrmh = 0x46524D48u;          // 'FRMH'
 
-// Title RAM layout.
-constexpr uint32_t kRam = 0x08000000u;
-constexpr uint32_t kRamSize = 0x400000u;
+// Title RAM layout: this hook's part of the window (title_ram.h).
+constexpr uint32_t kRam = dq9::title_ram::kInnGuests;
 constexpr uint32_t kMaxGuests = 32;
 constexpr uint32_t kBuilding = kRam + 0x0;    // guest index + 1 while built
 constexpr uint32_t kNextGuest = kRam + 0x4;   // guests built by this spawn
@@ -65,7 +65,7 @@ constexpr uint32_t kRecordSize = 0x5EC;       // as 0x02097ED8 allocates it
 constexpr uint32_t kRecordStride = 0x600;
 constexpr uint32_t kHeaps = kRam + 0x10000;   // per guest: its frame heap
 constexpr uint32_t kHeapSize = 0x18000;       // one guest uses ~0x1167C
-static_assert(kHeaps + kMaxGuests * kHeapSize <= kRam + kRamSize);
+static_assert(kHeaps + kMaxGuests * kHeapSize <= dq9::title_ram::kInnGuestsEnd);
 
 // The 12 slot-table ids a character in slot 5 fills: itself and subparts.
 uint32_t SlotId(uint32_t k) { return k == 0 ? kSlot : 12 * kSlot + 18 + k; }
@@ -191,7 +191,7 @@ NDS_TITLE_HOOK void Dq9InnGuestSpawn(uint32_t* mgr) {
          e = bus_read_u32(e + 16))
         if (bus_read_u8(e + 2) == kGuestType) ++guests;
     if (!guests) return;
-    if (!nds_bus_map_title_ram(kRam, kRamSize)) return;
+    if (!dq9::title_ram::Map()) return;
     bus_write_u32(kBuilding, 0);
     bus_write_u32(kNextGuest, 0);
     std::fprintf(stderr, "[dq9-guest] %d guest(s)\n", guests);
@@ -326,7 +326,8 @@ NDS_TITLE_HOOK bool Dq9InnGuestDmaCheck(uint32_t* r0, uint32_t* r1,
                                         uint32_t* r2, uint32_t* r3) {
     if (*r0 != 0 || !nds_bus_title_ram_contains(*r1)) return false;
     const uint32_t end = *r3 == 0 ? *r1 + *r2 : *r3 == 0x800000u ? *r1 - *r2 : *r1;
-    return nds_bus_title_ram_contains(end) || end == kRam + kRamSize;
+    return nds_bus_title_ram_contains(end) ||
+           end == dq9::title_ram::kBase + dq9::title_ram::kSize;
 }
 
 // 0x020C9BF0 entry: the game's halt loop (OS_Terminate), lr = who called it.

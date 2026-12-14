@@ -6,19 +6,28 @@
 // 16-byte slots after its count byte (mgr+4), with other quest data right
 // behind them, and the save holds exactly that block. While no more than 8
 // quests are accepted everything stays there and the game runs untouched.
-// Past 8, every slot lives in the free end of ITCM (kSlots), and the hooks
+// Past 8, every slot lives in title RAM (kSlots, title_ram.h), and the hooks
 // point each piece of code that walks the slots there. The save keeps 8 of
 // them in the game's own block; the full list goes in bytes of the save
 // file the game never writes (after each of its two copies), matched to the
 // block it belongs to. See config/hooks/dq9_arm9.toml for the guest code.
+//
+// Neither place is one DQ9 Extended uses: it fills the free end of ITCM
+// with code and keeps its bigger bag in the save from 0x7000. Builds before
+// this one used both (ITCM 0x01FFF280, the save from 0x6FF4); what they
+// left is still read: a savestate's slots in ITCM (EnsureSlots), a save's
+// list at 0x6FF4 (Dq9QuestLoad).
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "io.h"
 #include "save_image.h"
 #include "title_hooks.h"
+#include "title_ram.h"
 #include "title_settings.h"
 
 namespace {
@@ -47,19 +56,33 @@ constexpr uint32_t kSharedQuests = 0xAEu;      // 174..203 sync in multiplayer
 constexpr uint32_t kSlotSize = 16u;
 constexpr uint32_t kBlockSize = 0xA0u;          // what the save keeps of mgr
 
-// Free ITCM: past the game's ITCM image and bss (0x01FFF280), only the OS
-// ITCM arena, which the game never allocates from.
-constexpr uint32_t kSlots = 0x01FFF280u;        // kQuests slots
+// This hook's part of title RAM: a marker word, set while the window holds
+// the slots (so one without it, past 8 quests, is a savestate from a build
+// that kept them in ITCM), the slots, and the block the save copies.
+constexpr uint32_t kMarker = dq9::title_ram::kQuests;
+constexpr uint32_t kMarkerValue = 0x544F4C53u;  // 'SLOT'
+constexpr uint32_t kSlots = kMarker + 0x10u;    // kQuests slots
 constexpr uint32_t kSaveBlock = kSlots + kQuests * kSlotSize;  // kBlockSize
-static_assert(kSaveBlock + kBlockSize <= 0x02000000u, "past ITCM");
+static_assert(kSaveBlock + kBlockSize <= dq9::title_ram::kQuestsEnd,
+              "past the quests' part of title RAM");
+
+// Where builds before this one kept the slots: the free end of ITCM, past
+// the game's ITCM image and bss. DQ9 Extended puts code there.
+constexpr uint32_t kLegacySlots = 0x01FFF280u;
 
 // The save file's bytes after each copy of the game's image: the game
-// writes [0x10, 0x6FF4) and [0x8010, 0xEFF4).
-constexpr uint32_t kTails[] = {0x6FF4u, 0xEFF4u};
-constexpr uint32_t kTailRoom = 0x8000u - 0x6FF4u;
+// writes [0x10, 0x6FF4) and [0x8010, 0xEFF4). DQ9 Extended keeps its blocks
+// in [0x7000, 0x71B8) of each copy, so the list starts at 0x7200.
+constexpr uint32_t kTails[] = {0x7200u, 0xF200u};
+constexpr uint32_t kTailRoom = 0x8000u - 0x7200u;
+// Where builds before this one wrote it, over Extended's blocks.
+constexpr uint32_t kLegacyTails[] = {0x6FF4u, 0xEFF4u};
+constexpr uint32_t kLegacyTailRoom = 0x8000u - 0x6FF4u;
+constexpr uint32_t kLegacyOwnRoom = 0x7000u - 0x6FF4u;  // before Extended's
 constexpr char kMagic[8] = {'D', 'Q', '9', 'R', 'Q', 'X', 0, 1};
 constexpr uint32_t kTailHeader = 16u;  // magic, fingerprint, count, pad
 static_assert(kTailHeader + kQuests * kSlotSize + 4u <= kTailRoom, "tail");
+static_assert(sizeof(kMagic) <= kLegacyOwnRoom, "legacy magic");
 
 struct Slot {
     uint8_t bytes[kSlotSize];
@@ -88,9 +111,12 @@ std::vector<Slot> ReadSlots(uint32_t base, uint32_t count) {
     return slots;
 }
 
+bool EnsureSlots();
+
 // Stores `slots` (sorted) where their count says and sets the count.
 void WriteSlots(const std::vector<Slot>& slots) {
     const uint32_t count = static_cast<uint32_t>(slots.size());
+    if (count > kGameMax && !EnsureSlots()) return;
     const uint32_t base = Base(count);
     for (uint32_t i = 0; i < count; ++i) WriteSlot(base + i * kSlotSize, slots[i]);
     bus_write_u8(kMgr, static_cast<uint8_t>(count));
@@ -109,6 +135,36 @@ void SetQuestState(uint32_t id, uint32_t state) {
         ? static_cast<uint8_t>((b & 0x0Fu) | ((((b >> 4) & 0xCu) | state) << 4))
         : static_cast<uint8_t>((b & 0xF0u) | (b & 0xCu) | state);
     bus_write_u8(addr, v);
+}
+
+// Maps title RAM for the slots past 8 and marks it as holding them. Past 8
+// quests with no marker, the slots are a savestate's from a build that kept
+// them in ITCM: they come back from there, as far as they still read as
+// accepted quests. False if title RAM cannot be mapped.
+bool EnsureSlots() {
+    if (!dq9::title_ram::Map()) return false;
+    if (bus_read_u32(kMarker) == kMarkerValue) return true;
+    bus_write_u32(kMarker, kMarkerValue);
+    const uint32_t count = Count();
+    if (count <= kGameMax) return true;
+    std::vector<Slot> slots;
+    for (const Slot& s : ReadSlots(kLegacySlots, std::min(count, kQuests))) {
+        const bool dup = std::any_of(slots.begin(), slots.end(),
+            [&](const Slot& k) { return k.Id() == s.Id(); });
+        if (s.Id() < kQuests && !dup && QuestState(s.Id()) == 2u) slots.push_back(s);
+    }
+    std::sort(slots.begin(), slots.end(),
+              [](const Slot& a, const Slot& b) { return a.Id() < b.Id(); });
+    std::fprintf(stderr, "[dq9-quests] %zu of %u slots back from ITCM\n",
+                 slots.size(), count);
+    WriteSlots(slots);
+    return true;
+}
+
+// The count, with the slots past 8 where kSlots says.
+uint32_t LiveCount() {
+    if (Count() > kGameMax) EnsureSlots();
+    return Count();
 }
 
 void PutU32(std::vector<uint8_t>& v, uint32_t x) {
@@ -140,26 +196,49 @@ uint32_t BlockFingerprint(uint32_t addr) {
     return dq9::save::Crc32(block, kBlockSize);
 }
 
-void ClearTails() {
+// The size of the list at `t` (header, slots, CRC), or 0 if there is none.
+uint32_t TailSize(const uint8_t* t, uint32_t room) {
+    if (std::memcmp(t, kMagic, sizeof(kMagic)) != 0) return 0;
+    const uint32_t n = dq9::save::ReadU32(t + 12) & 0xFFFFu;
+    if (n <= kGameMax || n > kQuests) return 0;
+    const uint32_t body = kTailHeader + n * kSlotSize;
+    if (body + 4u > room) return 0;
+    if (dq9::save::Crc32(t, body) != dq9::save::ReadU32(t + body)) return 0;
+    return body + 4u;
+}
+
+// Clears the lists in the save file: this build's (unless `keep`), and an
+// older build's at 0x6FF4. That one is cleared only up to 0x7000 unless it
+// is still whole: past it, a save that went through DQ9 Extended holds
+// Extended's blocks instead.
+void ClearTails(bool keep = false) {
     const uint8_t* save = nullptr;
     uint32_t size = 0;
     bool dirty = false;
     if (!nds_io_cartridge_save_snapshot(&save, &size, &dirty)) return;
-    for (const uint32_t tail : kTails) {
-        if (tail + kTailRoom > size ||
-            std::memcmp(save + tail, kMagic, sizeof(kMagic)) != 0)
-            continue;
-        const std::vector<uint8_t> zero(kTailRoom, 0u);
-        nds_io_cartridge_save_patch(tail, zero.data(), kTailRoom);
+    std::vector<std::pair<uint32_t, uint32_t>> clear;  // offset, size
+    if (!keep)
+        for (const uint32_t at : kTails)
+            if (at + kTailRoom <= size &&
+                std::memcmp(save + at, kMagic, sizeof(kMagic)) == 0)
+                clear.emplace_back(at, kTailRoom);
+    for (const uint32_t at : kLegacyTails)
+        if (at + kLegacyTailRoom <= size &&
+            std::memcmp(save + at, kMagic, sizeof(kMagic)) == 0)
+            clear.emplace_back(at, std::max(TailSize(save + at, kLegacyTailRoom),
+                                            kLegacyOwnRoom));
+    for (const auto& [at, n] : clear) {
+        const std::vector<uint8_t> zero(n, 0u);
+        nds_io_cartridge_save_patch(at, zero.data(), n);
     }
 }
 
 }  // namespace
 
 // After an instruction that points a register at the game's slots
-// (mgr+4): while the slots are in ITCM, point it there.
+// (mgr+4): while the slots are in title RAM, point it there.
 NDS_TITLE_HOOK void Dq9QuestSlotBase(uint32_t* base) {
-    if (*base == kGameSlots && Count() > kGameMax) *base = kSlots;
+    if (*base == kGameSlots && LiveCount() > kGameMax) *base = kSlots;
 }
 
 // Before `cmp r0, #8` at 0x020961D4 (accept) with r0 = the count: let the
@@ -175,12 +254,14 @@ NDS_TITLE_HOOK void Dq9QuestFullCheck(uint32_t* count) {
 }
 
 // Before `cmp r0, #8` at 0x02096318 (insert; r0 = count, r5 = mgr, the new
-// slot at sp+0x94). At 8 or more it inserts into the ITCM slots itself and
-// jumps to the game's tail (state 2, ++count, return 1). A duplicate id
+// slot at sp+0x94). At 8 or more it inserts into the title RAM slots itself
+// and jumps to the game's tail (state 2, ++count, return 1). A duplicate id
 // sets r0 = 8 so the game returns 0, as it does for one.
 NDS_TITLE_HOOK bool Dq9QuestInsert(uint32_t* r0, uint32_t* r5, uint32_t* sp) {
+    if (*r5 != kMgr || *r0 < kGameMax || !EnsureSlots()) return false;
+    *r0 = Count();  // slots back from a savestate's ITCM can change it
     const uint32_t count = *r0;
-    if (*r5 != kMgr || count < kGameMax) return false;
+    if (count < kGameMax) return false;
     if (count >= Limit()) return false;  // the game refuses (count >= 8)
     std::vector<Slot> slots = ReadSlots(Base(count), count);
     const Slot add = ReadSlot(*sp + 0x94u);
@@ -200,11 +281,12 @@ NDS_TITLE_HOOK bool Dq9QuestInsert(uint32_t* r0, uint32_t* r5, uint32_t* sp) {
 }
 
 // At the entry of remove 0x0209646C (r0 = mgr, r1 = quest id). With the
-// slots in ITCM it does the whole removal: the +0x4A8 bit, the slot, the
-// count, and the slots back to the game's array at 8. r0 = 1 if removed.
+// slots in title RAM it does the whole removal: the +0x4A8 bit, the slot,
+// the count, and the slots back to the game's array at 8. r0 = 1 if removed.
 NDS_TITLE_HOOK bool Dq9QuestRemove(uint32_t* r0, uint32_t* r1) {
-    const uint32_t count = Count();
-    if (*r0 != kMgr || count <= kGameMax) return false;
+    if (*r0 != kMgr) return false;
+    const uint32_t count = LiveCount();
+    if (count <= kGameMax) return false;
     const int32_t id = static_cast<int32_t>(*r1);
     std::vector<Slot> slots = ReadSlots(kSlots, count);
     const auto it = std::find_if(slots.begin(), slots.end(), [&](const Slot& s) {
@@ -230,7 +312,7 @@ NDS_TITLE_HOOK bool Dq9QuestRemove(uint32_t* r0, uint32_t* r1) {
 // kept ones instead, and the save file's tails the full list.
 NDS_TITLE_HOOK void Dq9QuestSave(uint32_t* r1, uint32_t* r2) {
     if (*r1 != kMgr || *r2 != kBlockSize) return;
-    const uint32_t count = Count();
+    const uint32_t count = LiveCount();
     if (count <= kGameMax) {
         ClearTails();
         return;
@@ -253,13 +335,15 @@ NDS_TITLE_HOOK void Dq9QuestSave(uint32_t* r1, uint32_t* r2) {
     tail.resize(kTailRoom, 0u);
     for (const uint32_t at : kTails)
         nds_io_cartridge_save_patch(at, tail.data(), kTailRoom);
+    ClearTails(/*keep=*/true);  // an older build's list, now moved
 }
 
 // After a loader copied the save's block into mgr (before 0x020AB104 and
 // 0x020AB4C0): a tail written with this very block brings back the full
-// list. A save left with 8 quests and none (it went through a runner or
-// emulator without this) gets back to the giver each accepted quest that
-// lost its slot, rather than keeping it accepted with no slot.
+// list, this build's first, then an older build's at 0x6FF4. A save left
+// with 8 quests and none (it went through a runner or emulator without
+// this) gets back to the giver each accepted quest that lost its slot,
+// rather than keeping it accepted with no slot.
 NDS_TITLE_HOOK void Dq9QuestLoad() {
     const uint32_t count = Count();
     if (count > kGameMax) return;  // not a block this game would save
@@ -267,16 +351,16 @@ NDS_TITLE_HOOK void Dq9QuestLoad() {
     const uint8_t* save = nullptr;
     uint32_t size = 0;
     bool dirty = false;
+    std::vector<std::pair<uint32_t, uint32_t>> tails;  // offset, room
+    for (const uint32_t at : kTails) tails.emplace_back(at, kTailRoom);
+    for (const uint32_t at : kLegacyTails) tails.emplace_back(at, kLegacyTailRoom);
     if (nds_io_cartridge_save_snapshot(&save, &size, &dirty)) {
-        for (const uint32_t at : kTails) {
-            if (at + kTailRoom > size) continue;
+        for (const auto& [at, room] : tails) {
+            if (at + room > size) continue;
             const uint8_t* t = save + at;
-            if (std::memcmp(t, kMagic, sizeof(kMagic)) != 0) continue;
-            const uint32_t fp = dq9::save::ReadU32(t + 8);
+            if (!TailSize(t, room)) continue;
+            if (dq9::save::ReadU32(t + 8) != fingerprint) continue;
             const uint32_t n = dq9::save::ReadU32(t + 12) & 0xFFFFu;
-            if (fp != fingerprint || n <= kGameMax || n > kQuests) continue;
-            const uint32_t body = kTailHeader + n * kSlotSize;
-            if (dq9::save::Crc32(t, body) != dq9::save::ReadU32(t + body)) continue;
             std::vector<Slot> slots;
             for (uint32_t i = 0; i < n; ++i) {
                 Slot s;

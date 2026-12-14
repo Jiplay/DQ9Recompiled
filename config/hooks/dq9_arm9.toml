@@ -693,9 +693,9 @@ registers = ["r4", "r5", "r6", "sp"]
 # The quest manager 0x02109418 holds the accepted quests as a u8 count and
 # 8 sorted 16-byte slots at +4 (word 0: id in bits 0-8, flags above; u16
 # progress counters at +4..+14), with other quest data from +0x84. The
-# save copies mgr[0, 0xA0). Past 8 quests the slots move to free ITCM
-# (0x01FFF280) and every walk of the slots is pointed there: each site's
-# `base = mgr + 4` gets Dq9QuestSlotBase after it.
+# save copies mgr[0, 0xA0). Past 8 quests the slots move to title RAM
+# (0x083F0010, src/hooks/title_ram.h) and every walk of the slots is pointed
+# there: each site's `base = mgr + 4` gets Dq9QuestSlotBase after it.
 [[hook]]
 address = 0x02096164      # add r3, r0, #4 (find 0x02096144: slot base)
 mode = "arm"
