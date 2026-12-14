@@ -1,0 +1,88 @@
+name: Portability
+
+# Checks, with no ROM, that the hooks compile for Windows and macOS and that
+# the dq9-extended skill's scripts run on both. The full build (ci.yml) needs
+# the ROM, which only upstream's CI can fetch.
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'src/hooks/**'
+      - 'config/hooks/**'
+      - '.claude/skills/**'
+      - '.github/workflows/portability.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  # As _build.yml: MSVC's STL needs Clang 22 or newer.
+  LLVM_VERSION: "22.1.8"
+
+jobs:
+  check:
+    name: Hooks and scripts (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-26]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Install LLVM (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco upgrade llvm --version=${{ env.LLVM_VERSION }} -y
+          clang++ --version
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      # The hooks compile from source includes alone; on Windows with the
+      # target and flags scripts/build.py uses there.
+      - name: Compile every hook
+        shell: bash
+        run: |
+          R=ext/ndsrecomp/runner
+          flags=(-fsyntax-only -std=c++20 -Wall -Wextra -Wno-unused-parameter
+                 -I"$R/src" -I"$R/vendor/miniz"
+                 -Iext/ndsrecomp/recompiler/armv4t -Iext/ndsrecomp/recompiler/support
+                 -Iext/ndsrecomp/external/arm-recomp-core/common -Isrc/hooks)
+          if [ "$RUNNER_OS" = Windows ]; then
+            flags+=(--target=x86_64-pc-windows-msvc
+                    -DNOMINMAX -D_CRT_SECURE_NO_WARNINGS -D__WIN32__)
+          fi
+          clang++ --version | head -1
+          failed=0
+          for f in src/hooks/*.cpp; do
+            if clang++ "${flags[@]}" "$f"; then echo "ok   $f"; else echo "FAIL $f"; failed=1; fi
+          done
+          exit $failed
+
+      # Windows' default text encoding is not UTF-8 and its paths use
+      # backslashes: what the scripts must get right there.
+      - name: Skill scripts
+        shell: bash
+        env:
+          PYTHONUTF8: '0'
+        run: |
+          python -I - <<'EOF'
+          import locale, sys
+          sys.path.insert(0, ".claude/skills/dq9-extended/scripts")
+          import extended_diff, vcdiff
+          print("default encoding:", locale.getpreferredencoding(False))
+          hooks = extended_diff.load_hooks()
+          print(len(hooks), "hook configs,", sum(len(h) for _, _, h in hooks), "hooks")
+          assert len(hooks) > 0
+          print("llvm-objdump:", extended_diff.llvm_tool("llvm-objdump"))
+          print("clang:", extended_diff.llvm_tool("clang"))
+          EOF
+          python -I .claude/skills/dq9-extended/scripts/extended_diff.py --help > /dev/null
