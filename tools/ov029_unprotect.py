@@ -180,9 +180,12 @@ def find_stubs(buf: bytes) -> list[int]:
 
 
 def unprotect(rom_bytes: bytes) -> tuple[bytes, dict]:
-    if len(rom_bytes) != SIZE:
+    # DQ9 Extended appends its own plain code after the module (0x021DA8E0
+    # on); the protected part is the first SIZE bytes, unchanged.
+    if len(rom_bytes) < SIZE:
         raise SystemExit(f"overlay 29 is {len(rom_bytes)} bytes, expected {SIZE}")
-    buf = bytearray(rom_bytes)
+    tail = bytes(rom_bytes[SIZE:])
+    buf = bytearray(rom_bytes[:SIZE])
 
     # Stage 1, in the order the guest's static-init table runs. An initialiser
     # is `stmdb sp!,{lr}; add r0,pc,#4; bl 0x021D9824; ldm sp!,{pc}` and its
@@ -212,12 +215,13 @@ def unprotect(rom_bytes: bytes) -> tuple[bytes, dict]:
     report = {
         "load": LOAD,
         "size": SIZE,
+        "tail": len(tail),
         "initialisers": initialisers,
         "stage1_regions": stage1_regions,
         "stubs": stubs,
         "targets": sorted(targets),
     }
-    return bytes(buf), report
+    return bytes(buf) + tail, report
 
 
 def bank_inputs(report: dict) -> tuple[list[int], list[tuple[int, int]]]:
@@ -233,6 +237,26 @@ def bank_inputs(report: dict) -> tuple[list[int], list[tuple[int, int]]]:
     entries |= {start for start, _ in report["stage1_regions"]}
     pools = [(stub + POOL_LR, stub + STUB_BYTES) for stub in sorted(stubs)]
     return sorted(entries), pools
+
+
+def tail_entries(code: bytes, base: int, report: dict) -> list[int]:
+    """Where `code` (loaded at `base`) branches into the plain tail after the
+    module, which DQ9 Extended adds and calls from the main module. The scan
+    cannot tie such a call to this overlay (others load at the same address),
+    so the bank is given these as entry points."""
+    lo, hi = END, END + report.get("tail", 0)
+    found = set()
+    for at in range(0, len(code) - 3, 4):
+        insn = struct.unpack_from("<I", code, at)[0]
+        if insn >> 28 == 0xF or (insn >> 25) & 7 != 0b101:
+            continue
+        off = insn & 0xFFFFFF
+        if off & 0x800000:
+            off -= 0x1000000
+        target = (base + at + 8 + off * 4) & M32
+        if lo <= target < hi:
+            found.add(target)
+    return sorted(found)
 
 
 def main() -> int:
