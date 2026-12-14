@@ -24,9 +24,9 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-PROJECT_NAME = "DQ9Recompiled"
-BUNDLE_ID = "com.birabittoh.dq9recompiled"
-DISPLAY_NAME = "DQ9Recompiled"
+PROJECT_NAME = "DQ9Extended"
+BUNDLE_ID = "com.birabittoh.dq9recompiled.extended"
+DISPLAY_NAME = "DQ9Extended"
 # The oldest macOS the runner is built for (CMake's default deployment target
 # on the CI runners).
 MINIMUM_SYSTEM_VERSION = "13.0"

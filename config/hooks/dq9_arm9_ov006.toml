@@ -4,7 +4,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov006"
-sha1 = "43fdc25cd621933f1dc2075c6ce9bfd5a0505aa5"
+sha1 = "589e7ad8a32c6f2f87267469d02de5db5ae32aa2"
 
 [[hook]]
 address = 0x02158AC4      # cmp r1, #0 (r1 = press edge; Krak Pot)

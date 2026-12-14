@@ -16,8 +16,8 @@ import zlib
 
 from recomplauncher import stage_manifest
 
-ROM_SHA1 = "ff761d349709f329c8ac4bd0023fdce21861e8a1"
-PROJECT_NAME = "DQ9Recompiled"
+ROM_SHA1 = "44090ba0d2a46308057047dc72f5d74605700770"  # DQ9 Extended v1.0.2 (EUR)
+PROJECT_NAME = "DQ9Extended"
 BANK_BUILD_DIR = "build"
 NDSRECOMP_DIR = os.path.join("ext", "ndsrecomp")
 RUNNER_BUILD_DIR = "build-runner"
@@ -35,7 +35,7 @@ RECOMP_NET_DIR = os.path.join("ext", "recomp-net")
 # YDQJ's recipe applies to the Japanese ROM after its data plan
 # (scripts/ja-convert.py, recipes/YDQJ.data, filled in like the recipes)
 # has put its files in YDQP's layout with Japanese text.
-RECIPE_RELEASES = ("YDQE", "YDQJ")
+RECIPE_RELEASES = ()  # Extended: Europe only for now
 RECIPE_SOURCE_DIR = "recipes"
 RECIPE_DIR = os.path.join("generated", "recipes")
 JA_PLAN = os.path.join(RECIPE_DIR, "YDQJ.data")
@@ -53,7 +53,7 @@ RECIPE_OPTIONS = [
 # named ASSET_FORMAT ({tag} the release tag, {platform} platform_id()) plus
 # .zip (Windows), .tar.gz (Linux), .dmg (macOS) or .apk (Android); the
 # release workflow uploads them under these names.
-UPDATE_REPO = "birabittoh/DQ9Recompiled"
+UPDATE_REPO = ""  # Extended: no self-updater (it would offer the normal game)
 ASSET_FORMAT = PROJECT_NAME + "-{tag}-{platform}"
 
 # The runner always links the recompiled FreeBIOS banks, which are not part of

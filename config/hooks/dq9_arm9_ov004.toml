@@ -23,7 +23,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov004"
-sha1 = "1b3b9cda9b181469db1015bae28aff5c1f168149"
+sha1 = "f52754a181d9015a906f707c1d070aa4b4ffb8b8"
 
 [[hook]]
 address = 0x0216B04C      # mov r0, r8 (after bl 0x021F89F4; r4 = the cell)

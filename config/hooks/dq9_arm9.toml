@@ -10,7 +10,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9"
-sha1 = "c45c4a9c8e8cef51da713a4a02213c001699fcbc"
+sha1 = "64d485128457efa81479af156216af02d2ad8290"
 
 [[hook]]
 address = 0x02000FD8      # cmp r1, #0 ; bne 0x02001064  (r1 = ctx+0x7F72)

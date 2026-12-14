@@ -11,7 +11,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov020"
-sha1 = "93716c2166c34f8c3ef1e430c85cde5a64be454a"
+sha1 = "24d53f8500ef7e08ad4f72fb9ad369e42dc934f6"
 
 [[hook]]
 address = 0x0218BF38      # cmp r0, #0 ; bne 0x0218C444  (r0 = boot phase)

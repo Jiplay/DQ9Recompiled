@@ -12,7 +12,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov003"
-sha1 = "bc2b5555cffa43f0d97ee51a8aa30bf32c6edaa5"
+sha1 = "bd3f8ba312bbd0395f66d8c675ec707e1cf20678"
 
 [[hook]]
 address = 0x0215C124      # beq (Z = pen not down; priest, in 0x0215C0EC)

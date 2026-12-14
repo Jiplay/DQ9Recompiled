@@ -12,7 +12,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov002"
-sha1 = "4f0091ffa48afa8ca8b139906dfce6d5976276cb"
+sha1 = "af9511b2de72321da1b7befc3527ac44e4f9723d"
 
 [[hook]]
 address = 0x0215BBE4      # beq (Z = pen not down; camp menu)

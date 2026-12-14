@@ -1,15 +1,15 @@
 [game]
 # Data directory name: settings, saves and savestates live there.
-app_name = "DQ9Recompiled"
+app_name = "DQ9Extended"
 # Shown before the ROM's own title can be read (the first-launch prompt).
-name = "Dragon Quest IX"
+name = "Dragon Quest IX Extended"
 id = "YDQP"
 region = "Europe"
 revision = 0
-status = "static-scan banks: ARM9 main, ARM7, 31 overlays, firmware boot (no interpreter)"
+status = "DQ9 Extended v1.0.2 (EUR) prototype: static-scan banks (no interpreter)"
 rom = "dq9.nds"
-rom_size = 0x10000000
-sha1 = "ff761d349709f329c8ac4bd0023fdce21861e8a1"
+rom_size = 0x20000000
+sha1 = "44090ba0d2a46308057047dc72f5d74605700770"
 
 # The known releases. The player's ROM is unpacked into <data>/assets/<id>.
 # The one with [game].sha1 runs on this build as it is; a release the build
@@ -17,18 +17,8 @@ sha1 = "ff761d349709f329c8ac4bd0023fdce21861e8a1"
 # rebuilt as Europe's when it is unpacked, and then runs the same way.
 [[game.releases]]
 id = "YDQP"
-name = "Europe"
-sha1 = "ff761d349709f329c8ac4bd0023fdce21861e8a1"
-
-[[game.releases]]
-id = "YDQE"
-name = "USA"
-sha1 = "c7c3014c237900c8281289b8bc76a781969b6278"
-
-[[game.releases]]
-id = "YDQJ"
-name = "Japan"
-sha1 = "4b219246c06343ad56cedfb183ea3bd737776eda"
+name = "DQ9 Extended v1.0.2 (Europe)"
+sha1 = "44090ba0d2a46308057047dc72f5d74605700770"
 
 [display]
 # One window led by the DS main screen (engine A's LCD). Backtick swaps the
@@ -106,7 +96,7 @@ link = "lan"
 # sign-in. Players see only the relay's address.
 [online]
 enabled = false
-game_name = "DQ9Recompiled"
+game_name = "DQ9Extended"
 # lobby_name = "Marco's world"   # empty: "<your name>'s lobby"
 lobby_url = "ws://dq9.birabittoh.duckdns.org:80"  # required (with the port: sign-in uses it too); unset: no Netplay
 stun_server = "stun.l.google.com:19302"  # Online (direct) STUN server; unset: only Online (relay) is offered
@@ -122,12 +112,12 @@ save_size = 65536
 rom_offset = 0x00004000
 entry_pc = 0x02000800
 load_address = 0x02000000
-compressed_size = 0x0009bd08
-decompressed_size = 0x000f4618
-overlay_count = 35
+compressed_size = 0x0009d098
+decompressed_size = 0x000faed8
+overlay_count = 36
 
 [arm7]
-rom_offset = 0x001e2400
+rom_offset = 0x001f7a00
 entry_pc = 0x02380000
 load_address = 0x02380000
 size = 0x00028fc4

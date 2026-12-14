@@ -21,7 +21,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov023"
-sha1 = "e5eb35da1da102a8907510472a7cc09db4d9c4c7"
+sha1 = "2c8051763e650afc23fe3fb49b6dde8d8d732868"
 
 [[hook]]
 address = 0x021F9384      # cmp r1, #0 (r1 = press edge)
