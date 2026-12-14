@@ -19,4 +19,4 @@ patch_date = "2026-12-13"
 reviewed_commit = "7b3fed7109e07f9460996c1b2824aa353aace66a"
 reviewed_date = "2026-12-14"
 # What runs: one line, shown in the README and the issue.
-status = "Boots on the recompiled build with Extended's DSi memory (extended-build branch, local); not play-tested yet"
+status = "Runs on the recompiled build with Extended's DSi memory (extended-build branch, local): loads a v1.1.4 save with its quests, menus checked; no long play session yet"
