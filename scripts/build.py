@@ -157,8 +157,8 @@ def apply_recomp_net_patches():
 
 
 def apply_ndsrecomp_patches():
-    # macOS link fix and a renderer use-after-free, until ndsrecomp has them.
-    apply_submodule_patches("ndsrecomp-", "ndsrecomp")
+    # macOS link fix, until ndsrecomp has it.
+    apply_submodule_patches("ndsrecomp-", NDSRECOMP_DIR)
 
 
 def check_deps():
