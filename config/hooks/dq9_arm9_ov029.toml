@@ -1,0 +1,18 @@
+# DQ9 Extended's extra memory (handler src/hooks/extended_memory.cpp).
+# Extended's code after the protection module, called from 0x02000CE8 at
+# boot, loads its overlay 35 (two heaps in 0x02900400..0x02FFC000) only on
+# nds-bootstrap's DSi mode: CP15 c5 region 2 open, then nds-bootstrap's block
+# at 0x027FC000. With game.toml's [memory] upper_main_ram this runner has
+# that RAM itself, and goes straight to the load.
+version = 1
+
+[program]
+bank = "dq9_arm9_ov029"
+sha1 = "30d639fb1e47b20471bb437a02f3940f5c2dbe04"
+
+[[hook]]
+address = 0x021DA914      # mrc p15, 0, r0, c5, c0, 2 (after push {r4, lr})
+mode = "arm"
+name = "Dq9ExtendedUpperRam"
+on_true = "jump"
+jump_address = 0x021DA94C # mov r0, #35; bl (load overlay 35); pop {r4, pc}

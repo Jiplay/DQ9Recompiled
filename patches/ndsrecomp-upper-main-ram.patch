@@ -1,0 +1,279 @@
+diff --git a/recompiler/armv4t/runtime_arm.h b/recompiler/armv4t/runtime_arm.h
+index 428b194..d29868a 100644
+--- a/recompiler/armv4t/runtime_arm.h
++++ b/recompiler/armv4t/runtime_arm.h
+@@ -122,7 +122,9 @@ typedef struct NdsDispatchEntry {
+ // inline stores publish only when they touch cached code. An older shard
+ // would still publish every store through runtime_note_code_write_pages,
+ // which stays exported and conservative, but its window layout differs.
+-#define NDS_LIVE_BANK_ABI_VERSION 7u
++// ABI 8 adds g_busf_main_hi_mask: main RAM from 0x02800000 can have its
++// own backing (nds_busf_main_off).
++#define NDS_LIVE_BANK_ABI_VERSION 8u
+ #define NDS_LIVE_BANK_FLAG_DEPENDENCY_CLOSURE 0x00000001u
+ 
+ typedef struct NdsBusFastWin NdsBusFastWin;
+@@ -267,6 +269,10 @@ typedef struct NdsBusFastWin {
+ } NdsBusFastWin;
+ 
+ extern NdsBusFastWin g_busf_main;        // 0x02000000..0x02FFFFFF, both CPUs
++// The mask for main RAM from 0x02800000 (address bit 23 set): g_busf_main's
++// own (the DS's 4 MB, mirrored) unless upper main RAM is on, which gives
++// 0x02800000..0x02FFFFFF backing of its own, as a DSi's RAM does there.
++extern uint32_t g_busf_main_hi_mask;
+ extern NdsBusFastWin g_busf_wram_lo[2];  // 0x03000000..0x037FFFFF, per CPU
+ extern NdsBusFastWin g_busf_wram_hi[2];  // 0x03800000..0x03FFFFFF, per CPU
+ extern NdsBusFastWin g_busf_itcm;        // ARM9 ITCM (guarded by the limit)
+@@ -275,6 +281,20 @@ extern uint32_t g_busf_itcm_limit;       // virtual span; 0 = disabled
+ extern uint32_t g_busf_dtcm_base;
+ extern uint32_t g_busf_dtcm_limit;       // min(virtual size, 16 KiB); 0 = off
+ 
++// The offset of main RAM address `addr` in g_busf_main's backing.
++static inline uint32_t nds_busf_main_off(uint32_t addr) {
++    return addr & ((addr & 0x00800000u) ? g_busf_main_hi_mask
++                                        : g_busf_main.mask);
++}
++
++// The bytes from `addr` to where its main RAM backing stops being
++// contiguous (the end of a mirror, or of the upper RAM).
++static inline uint32_t nds_busf_main_span(uint32_t addr) {
++    const uint32_t mask = (addr & 0x00800000u) ? g_busf_main_hi_mask
++                                               : g_busf_main.mask;
++    return mask + 1u - (addr & mask);
++}
++
+ // Classify an address into a fast window, mirroring resolve()'s region
+ // order exactly (ARM9: ITCM, then DTCM, then the shared map). Returns
+ // NULL when the address is not fast-servable. NDS_STATIC_CPU folds the
+@@ -292,7 +312,7 @@ static inline const NdsBusFastWin* nds_busf_classify(uint32_t addr,
+         }
+     }
+     if (addr - 0x02000000u < 0x01000000u) {
+-        *off = addr & g_busf_main.mask;
++        *off = nds_busf_main_off(addr);
+         return &g_busf_main;
+     }
+     if (addr - 0x03000000u < 0x00800000u) {
+diff --git a/runner/src/bus.cpp b/runner/src/bus.cpp
+index e451657..50a4ce6 100644
+--- a/runner/src/bus.cpp
++++ b/runner/src/bus.cpp
+@@ -143,7 +143,13 @@ MemTimingRegion arm7_mem_timing_region(uint32_t addr) {
+ 
+ // Backing stores. Sized to the architectural maxima; mirroring is applied
+ // at access time.
+-std::vector<uint8_t> g_main_ram;     // 4 MB shared, mirrored every 4 MB
++// 4 MB shared, mirrored every 4 MB; with upper main RAM on, 16 MB, of which
++// 0x02800000..0x02FFFFFF is used as is and [4 MB, 8 MB) never.
++std::vector<uint8_t> g_main_ram;
++bool g_upper_main_ram = false;
++uint32_t main_ram_bytes() {
++    return (g_upper_main_ram ? 16u : 4u) * 1024u * 1024u;
++}
+ std::vector<uint8_t> g_itcm;         // 32 KB max (ARM9)
+ std::vector<uint8_t> g_dtcm;         // 16 KB max (ARM9)
+ std::vector<uint8_t> g_shared_wram;  // 32 KB shared WRAM
+@@ -195,15 +201,17 @@ CodeTrack* const g_code_tracks[] = {&g_code_main, &g_code_itcm,
+ // still move on every store. Shared WRAM is remapped by WRAMCNT under a
+ // fixed virtual page, so it keeps publishing every store (g_code_mask_all).
+ std::vector<uint64_t> g_dtcm_code_mask;
+-constexpr uint32_t kCodeMaskPages = 1024u;  // >= pages of any fast window
++constexpr uint32_t kCodeMaskPages = 4096u;  // >= pages of any fast window
+ alignas(64) const uint64_t g_code_mask_all[kCodeMaskPages] = {
+ #define NDS_ONES8 ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull
+ #define NDS_ONES64 NDS_ONES8, NDS_ONES8, NDS_ONES8, NDS_ONES8, \
+                    NDS_ONES8, NDS_ONES8, NDS_ONES8, NDS_ONES8
+-    NDS_ONES64, NDS_ONES64, NDS_ONES64, NDS_ONES64,
+-    NDS_ONES64, NDS_ONES64, NDS_ONES64, NDS_ONES64,
+-    NDS_ONES64, NDS_ONES64, NDS_ONES64, NDS_ONES64,
+-    NDS_ONES64, NDS_ONES64, NDS_ONES64, NDS_ONES64,
++#define NDS_ONES1024 NDS_ONES64, NDS_ONES64, NDS_ONES64, NDS_ONES64, \
++                     NDS_ONES64, NDS_ONES64, NDS_ONES64, NDS_ONES64, \
++                     NDS_ONES64, NDS_ONES64, NDS_ONES64, NDS_ONES64, \
++                     NDS_ONES64, NDS_ONES64, NDS_ONES64, NDS_ONES64
++    NDS_ONES1024, NDS_ONES1024, NDS_ONES1024, NDS_ONES1024,
++#undef NDS_ONES1024
+ #undef NDS_ONES64
+ #undef NDS_ONES8
+ };
+@@ -642,9 +650,11 @@ uint8_t* resolve(uint32_t addr, uint32_t len) {
+         }
+     }
+ 
+-    // Main RAM: 0x02000000-0x02FFFFFF, mirrored every 4 MB.
++    // Main RAM: 0x02000000-0x02FFFFFF, mirrored every 4 MB (from 0x02800000,
++    // with upper main RAM on, its own).
+     if (addr >= 0x02000000u && addr < 0x03000000u) {
+-        uint32_t o = addr & 0x003FFFFFu;
++        uint32_t o = addr & ((addr & 0x00800000u && g_upper_main_ram)
++                                 ? 0x00FFFFFFu : 0x003FFFFFu);
+         if (o + len <= g_main_ram.size()) return g_main_ram.data() + o;
+     }
+     // Shared WRAM (0x03000000 region) â€” simplified: serve the 32 KB block
+@@ -765,6 +775,10 @@ uint32_t g_last_code_pc[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+ extern "C" uint32_t g_last_data_addr[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+ static void reset_arm9_code_timing();
+ 
++void bus_set_upper_main_ram(bool on) { g_upper_main_ram = on; }
++bool bus_upper_main_ram() { return g_upper_main_ram; }
++uint32_t bus_main_ram_size() { return main_ram_bytes(); }
++
+ void bus_init() {
+ #if defined(NDS_ARM9_DYNARMIC)
+     nds_arm9_native_clear();
+@@ -772,7 +786,7 @@ void bus_init() {
+     g_last_code_pc[0] = g_last_code_pc[1] = 0xFFFFFFFFu;
+     g_last_data_addr[0] = g_last_data_addr[1] = 0xFFFFFFFFu;
+     reset_arm9_code_timing();
+-    g_main_ram.assign(4u * 1024 * 1024, 0);
++    g_main_ram.assign(main_ram_bytes(), 0);
+     g_itcm.assign(32u * 1024, 0);
+     g_dtcm.assign(16u * 1024, 0);
+     g_shared_wram.assign(32u * 1024, 0);
+@@ -835,6 +849,7 @@ void bus_debug_history_reset() {
+ 
+ extern "C" {
+ NdsBusFastWin g_busf_main = {};
++uint32_t g_busf_main_hi_mask = 0x003FFFFFu;
+ NdsBusFastWin g_busf_wram_lo[2] = {};
+ NdsBusFastWin g_busf_wram_hi[2] = {};
+ NdsBusFastWin g_busf_itcm = {};
+@@ -872,7 +887,7 @@ void bus_fast_refresh() {
+         g_busf_itcm_limit = g_busf_dtcm_base = g_busf_dtcm_limit = 0u;
+         return;
+     }
+-    static_assert(4u * 1024u * 1024u / kExecPageSize <= kCodeMaskPages);
++    static_assert(16u * 1024u * 1024u / kExecPageSize <= kCodeMaskPages);
+     // The Dynarmic ARM9 build observes every store through
+     // publish_code_write (nds_arm9_native_note_write_pages), so its main
+     // window keeps publishing all of them.
+@@ -893,6 +908,8 @@ void bus_fast_refresh() {
+     g_busf_main = {g_main_ram.data(), g_main_ram_written.data(),
+                    g_main_ram_generation.data(), 0x003FFFFFu,
+                    main_code_mask, g_code_main.gen.data()};
++    g_busf_main_hi_mask = g_upper_main_ram && g_main_ram.size() >= 16u << 20
++        ? 0x00FFFFFFu : 0x003FFFFFu;
+     // 0x03800000..0x03FFFFFF: resolve() serves the ARM7 WRAM backing for
+     // BOTH CPUs (no arm9 branch there) — mirror that, not hardware lore.
+     g_busf_wram_hi[0] = g_busf_wram_hi[1] =
+@@ -1046,7 +1063,7 @@ bool bus_savestate_import(const NdsBusMemorySnapshot& in, std::string* error) {
+         (in.title_ram_base < 0x08000000u ||
+          in.title_ram_base > 0x0A000000u - in.title_ram.size()))
+         return fail("savestate title RAM out of range");
+-    if (in.main_ram.size() != 4u * 1024u * 1024u ||
++    if (in.main_ram.size() != main_ram_bytes() ||
+         in.itcm.size() != 32u * 1024u ||
+         in.dtcm.size() != 16u * 1024u ||
+         in.shared_wram.size() != 32u * 1024u ||
+diff --git a/runner/src/frontend.h b/runner/src/frontend.h
+index 12edb83..a16fa74 100644
+--- a/runner/src/frontend.h
++++ b/runner/src/frontend.h
+@@ -466,6 +466,8 @@ struct NdsFrontendOptions {
+     // MPH consumes unbounded host deltas through its native aim fields.
+     bool relative_mouse_direct_aim = false;
+     NdsCartridgeSaveConfig cartridge_save{};
++    // [memory] upper_main_ram (game config only): see bus_set_upper_main_ram.
++    bool upper_main_ram = false;
+     NdsNetworkOptions network{};
+     NdsLocalWirelessOptions local_wireless{};
+     NdsPerfGovernorMode perf_governor_mode = NdsPerfGovernorMode::Auto;
+diff --git a/runner/src/frontend_config.cpp b/runner/src/frontend_config.cpp
+index 4551e1c..766f731 100644
+--- a/runner/src/frontend_config.cpp
++++ b/runner/src/frontend_config.cpp
+@@ -756,6 +756,7 @@ bool nds_load_settings_file(const std::string& path,
+     }
+     root.erase("game");
+     root.erase("cartridge");
++    root.erase("memory");
+     if (const toml::table* paths = root["paths"].as_table()) {
+         options->paths.rom = (*paths)["rom"].value_or(std::string());
+         options->paths.bios = (*paths)["bios"].value_or(std::string());
+@@ -1322,6 +1323,17 @@ static bool apply_frontend_config(toml::table& root,
+         }
+     }
+ 
++    if (const toml::table* memory = root["memory"].as_table()) {
++        if (const toml::node* node = memory->get("upper_main_ram")) {
++            const auto value = node->value<bool>();
++            if (!value) {
++                if (error) *error = "memory.upper_main_ram must be true or false";
++                return false;
++            }
++            options->upper_main_ram = *value;
++        }
++    }
++
+     if (const toml::table* network = root["network"].as_table()) {
+         if (const auto value = (*network)["enabled"].value<bool>()) {
+             options->network.enabled = *value;
+diff --git a/runner/src/gpu3d.cpp b/runner/src/gpu3d.cpp
+index b8576cd..e44a265 100644
+--- a/runner/src/gpu3d.cpp
++++ b/runner/src/gpu3d.cpp
+@@ -1421,7 +1421,7 @@ uint32_t nds_gpu3d_command_batch(uint32_t source, uint32_t words,
+     auto& gpu = g_nds.GPU.GPU3D;
+     g_nds.ARM9Timestamp = g_runtime_cycles;
+     if (!gpu.GeometryEnabled) return count;
+-    const uint32_t base = source & g_busf_main.mask;
++    const uint32_t base = nds_busf_main_off(source);
+     State live{gpu.CurCommand, gpu.NumCommands, gpu.ParamCount, gpu.TotalParams};
+     const Word* cached = g_command_cache.get(base, words, offset, count,
+         g_busf_main.data, g_busf_main.gen, live, gpu.CommandParamCounts());
+diff --git a/runner/src/io.cpp b/runner/src/io.cpp
+index 51f1400..29f62fd 100644
+--- a/runner/src/io.cpp
++++ b/runner/src/io.cpp
+@@ -3159,8 +3159,7 @@ void nds_dma_run(int cpu, unsigned long long target_cycles) {
+                 d.cur_dst == 0x04000400u && source >= 0x02000000u &&
+                 end <= 0x03000000u && source >= g_busf_itcm_limit && !dtcm &&
+                 g_busf_main.data && g_busf_main.gen &&
+-                uint64_t{source & g_busf_main.mask} + uint64_t{offset + d.remaining} * 4u <=
+-                    uint64_t{g_busf_main.mask} + 1u) {
++                uint64_t{offset + d.remaining} * 4u <= nds_busf_main_span(source)) {
+                 const uint32_t page_words = (4096u - (d.cur_src & 4095u)) / 4u;
+                 const uint32_t limit = std::min({d.remaining, request_units, page_words});
+                 uint32_t count = 0;
+diff --git a/runner/src/main.cpp b/runner/src/main.cpp
+index acb83d2..92ddd69 100644
+--- a/runner/src/main.cpp
++++ b/runner/src/main.cpp
+@@ -2564,6 +2564,7 @@ int main(int argc, char** argv) {
+         // the worker before GPU3D::Reset clears its render buffers, then
+         // restore the selected host policy once initialization is complete.
+         nds_gpu3d_set_threaded(false);
++        bus_set_upper_main_ram(frontend_options.upper_main_ram);
+         bus_init();
+         bus_load_arm9_bios(a9.data(), (uint32_t)a9.size());
+         bus_load_arm7_bios(a7.data(), (uint32_t)a7.size());
+diff --git a/runner/src/savestate.cpp b/runner/src/savestate.cpp
+index c4cee84..6b1e453 100644
+--- a/runner/src/savestate.cpp
++++ b/runner/src/savestate.cpp
+@@ -1277,7 +1277,7 @@ bool validate_core_state(const CoreState& state, std::string* error) {
+         return false;
+     };
+     const NdsBusMemorySnapshot& mem = state.memory;
+-    if (mem.main_ram.size() != 4u * 1024u * 1024u ||
++    if (mem.main_ram.size() != bus_main_ram_size() ||
+         mem.itcm.size() != 32u * 1024u ||
+         mem.dtcm.size() != 16u * 1024u ||
+         mem.shared_wram.size() != 32u * 1024u ||
+diff --git a/runner/src/state.h b/runner/src/state.h
+index ddb86c5..3819c8e 100644
+--- a/runner/src/state.h
++++ b/runner/src/state.h
+@@ -120,6 +120,12 @@ extern "C" void runtime_clear_fast_limit(void);
+ 
+ // Bus lifecycle / image loading (implemented in bus.cpp).
+ void bus_init();
++// Upper main RAM: 0x02800000..0x02FFFFFF gets backing of its own (a DSi's
++// RAM there) instead of mirroring the DS's 4 MB, for titles patched to use
++// it. Off by default. Takes effect at the next bus_init.
++void bus_set_upper_main_ram(bool on);
++bool bus_upper_main_ram();
++uint32_t bus_main_ram_size();  // the backing bus_init allocates
+ void bus_debug_history_reset();
+ void bus_load_arm9_bios(const uint8_t* p, uint32_t n);
+ void bus_load_arm7_bios(const uint8_t* p, uint32_t n);

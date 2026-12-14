@@ -45,7 +45,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-DS_MAIN_RAM_LIMIT = 0x02400000
+# DQ9 Extended: game.toml's [memory] upper_main_ram gives the runner RAM up
+# to 0x02FFFFFF, where Extended loads its overlay 35.
+DS_MAIN_RAM_LIMIT = 0x03000000
 
 
 def overlay_config(toml_text: str, data: bytes, base: int) -> str:

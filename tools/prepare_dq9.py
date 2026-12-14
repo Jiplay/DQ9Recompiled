@@ -141,7 +141,9 @@ def write_overlay_config(
 
 # Overlays that load at or above this address target DSi-exclusive memory and
 # are never mapped when the cartridge boots as a DS title.
-DS_MAIN_RAM_LIMIT = 0x02400000
+# DQ9 Extended: game.toml's [memory] upper_main_ram gives the runner RAM up
+# to 0x02FFFFFF, where Extended loads its overlay 35.
+DS_MAIN_RAM_LIMIT = 0x03000000
 
 
 MODULE_PARAMS_MAGIC = struct.pack("<II", 0xDEC00621, 0x2106C0DE)

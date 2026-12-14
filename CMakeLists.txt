@@ -154,7 +154,8 @@ set(DQ9_BANKS
     "dq9_arm9_ov029:2:ov029:separate"
     "dq9_arm9_ov030:2:ov030" "dq9_arm9_ov031:8:ov031" "dq9_arm9_ov032:2:ov032"
     "dq9_arm9_ov033:2:ov033"
-    "dq9_arm9_ov034:2:ov034")
+    "dq9_arm9_ov034:2:ov034"
+    "dq9_arm9_ov035:2:ov035")
 # Named to sort after every game bank, and sorted among themselves, because
 # this list has to stay in registration order.
 list(SORT DQ9_FIRMWARE_PARTS)

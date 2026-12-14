@@ -124,3 +124,9 @@ size = 0x00028fc4
 
 [framework]
 path = "ext/ndsrecomp"
+
+[memory]
+# 0x02800000..0x02FFFFFF backed by RAM of its own, as on a DSi, instead of
+# mirroring the DS's 4 MB: DQ9 Extended puts two heaps there (its overlay
+# 35), which nds-bootstrap's DSi mode gives it on a console.
+upper_main_ram = true
