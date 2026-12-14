@@ -69,3 +69,9 @@ A fan mod (github damien080505/DQ9-Extended) that changes code and data. Use
 the `dq9-extended` skill (`.claude/skills/dq9-extended/`) to check a new
 release against this repo or to work on porting it. It has no license:
 ask its author before shipping anything built from its code.
+
+`config/extended.toml` says which Extended release and commit this repo is
+at; the README's "DQ9 Extended" section shows it (CI checks they agree) and
+a weekly workflow opens a `dq9-extended` issue when Extended moves on. The
+Extended build is the `extended-build` branch, worked on in
+`../DQ9Recompiled-extended` (own ndsrecomp checkout).

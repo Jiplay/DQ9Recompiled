@@ -14,6 +14,19 @@ Read `references/v1.0.2-findings.md` first: what the last analysed release
 does, its save blocks, known false alarms, the fixed conflicts and the open
 porting work.
 
+Which release this repo is at lives in `config/extended.toml` (version,
+patch commit, `reviewed_commit`, status), shown in the README's "DQ9
+Extended" section. `.github/workflows/extended-watch.yml` checks Extended
+every Monday and keeps one issue labelled `dq9-extended` open while it has
+commits after `reviewed_commit`: that issue is usually why this skill runs.
+`python scripts/extended_watch.py --dry-run` gives the same report locally.
+
+The Extended build itself is the `extended-build` branch (worktree
+`../DQ9Recompiled-extended` on the user's Mac): game.toml, build.py and
+prepare_dq9.py pinned to Extended's ROM, the hook configs pinned to its
+banks, `[memory] upper_main_ram` with its ndsrecomp patch, and the ov29 hook
+that loads Extended's heaps. A new release means re-pinning those too.
+
 Everything here runs on macOS and Windows. Commands are given for both;
 on Windows use PowerShell from the repo root, with the LLVM the Windows
 build already needs on PATH.
@@ -137,6 +150,14 @@ paths with `pathlib`/`as_posix()`, find tools with `shutil.which`.
   `references/vX-report.json` and write `references/vX-findings.md` (start
   from the previous one; keep only what is still true). Point this file at
   the new pair.
+- Update `config/extended.toml`: `reviewed_commit` and `reviewed_date`
+  always (the last Extended commit looked at, even a docs-only one); for a
+  new release also `version`, `patch`, `patch_sha256`, `patch_size`,
+  `rom_sha1`, `patch_commit`, `patch_date`, and `status`. Then the README's
+  "DQ9 Extended" section to match: `python scripts/extended_watch.py
+  --check-readme` must pass (CI runs it). The open `dq9-extended` issue
+  closes itself at the next weekly check, or run the "DQ9 Extended watch"
+  workflow by hand.
 - Tell the user what changed, what clashed, what was fixed, and what the
   port still needs.
 - Commit only when asked, push only to the `fork` remote.

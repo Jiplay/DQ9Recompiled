@@ -1,0 +1,22 @@
+# The DQ9 Extended release this repo is checked against, and that the
+# extended-build branch builds. The dq9-extended skill updates it when it
+# reviews a new release; .github/workflows/extended-watch.yml compares
+# `reviewed_commit` with Extended's repo every week and opens an issue when
+# Extended has moved on; README.md shows it.
+
+[extended]
+repo = "damien080505/DQ9-Extended"
+version = "v1.0.2"
+patch = "PATCHS/DQ9_Extended_v1.0.2_EUR.xdelta"
+patch_sha256 = "d32f06b92f19cd44a97b91f179bda8431441683e8f7b74d140d7759fa17e0836"
+patch_size = 25752201
+rom_sha1 = "44090ba0d2a46308057047dc72f5d74605700770"  # Europe ROM + patch
+# The commit that published the patch above.
+patch_commit = "c4157453315d20387f5746e91a8041261eac3013"
+patch_date = "2026-12-13"
+# Every commit of Extended up to this one has been reviewed (later ones only
+# touched its documentation, or nothing that changes the build).
+reviewed_commit = "7b3fed7109e07f9460996c1b2824aa353aace66a"
+reviewed_date = "2026-12-14"
+# What runs: one line, shown in the README and the issue.
+status = "Boots on the recompiled build (extended-build branch, local); not play-tested yet"
