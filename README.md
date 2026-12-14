@@ -67,6 +67,34 @@ At startup the game checks GitHub for a newer release, offered on the title
 screen. To skip that, set `check_for_updates = false` under `[system]` in
 `settings.toml`, or launch with `--no-update-check`.
 
+### Controls
+
+| DS button | Keyboard | Gamepad |
+| --- | --- | --- |
+| D-pad | Arrow keys | D-pad, or the left stick (walks at any angle) |
+| A (confirm) | Z | Right face button |
+| B (cancel, skip text) | X | Bottom face button |
+| X (menu) | S | Top face button |
+| Y | A | Left face button |
+| L / R (turn the camera) | Q / W | Shoulder buttons |
+| Start | Return | Start |
+| Select | Backspace | Back / View |
+
+The gamepad's face buttons go by position, as on a DS. Set
+`gamepad_layout = "labels"` under `[controls]` in `game.toml` to go by their
+names instead (pad A is DS A).
+
+* **Mouse**: the bottom screen is the touch screen. Menus highlight on hover;
+  one click picks. The right button prints text instantly, and the wheel
+  zooms the camera.
+* **Camera**: L and R turn it; L+R together recenters it. Touching both
+  on-screen camera buttons does the same. The right stick (up/down) zooms.
+* **Fast forward**: hold Tab.
+* **Save states**: F1 to F12 load slots 1 to 12; Shift+F1 to F12 save to them.
+* **Fullscreen**: Alt+Return.
+* **Swap screens** (layouts that show one screen): `` ` ``, the key left of 1.
+* **Esc** gives the mouse back when the game has captured it.
+
 ### Multiplayer
 
 On first launch Windows asks whether to let the game through its firewall;
