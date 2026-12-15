@@ -20,6 +20,35 @@ id = "YDQP"
 name = "DQ9 Extended v1.0.2 (Europe)"
 sha1 = "44090ba0d2a46308057047dc72f5d74605700770"
 
+# What to tell a player who picks a ROM this build does not run (SHA-1s from
+# Extended's CHECKSUMS.txt). Languages without a text get the English one.
+[[game.rom_hints]]
+sha1 = ["ff761d349709f329c8ac4bd0023fdce21861e8a1"]  # Europe, no Extended
+french = "Cette ROM est Dragon Quest IX (Europe) sans DQ9 Extended. Transformez-la d'abord en ROM DQ9 Extended v1.0.2 avec l'installateur de DQ9 Extended (damien080505.github.io/DQ9-Extended), puis sélectionnez la ROM obtenue."
+english = "This ROM is Dragon Quest IX (Europe) without DQ9 Extended. First turn it into a DQ9 Extended v1.0.2 ROM with DQ9 Extended's installer (damien080505.github.io/DQ9-Extended), then select the new ROM."
+
+[[game.rom_hints]]
+sha1 = [
+    "04ca7df5799f3726db55332a106db7bbcb1f5d18",  # Extended v1.0 (Europe)
+    "e84a1a63f0fec2055a8cd05ab29d394d834cfb3b",  # Extended v1.0.1 (Europe)
+]
+french = "Cette ROM est une ancienne version de DQ9 Extended. Mettez-la à jour en v1.0.2 avec l'installateur de DQ9 Extended (damien080505.github.io/DQ9-Extended), puis sélectionnez la ROM obtenue."
+english = "This ROM is an older version of DQ9 Extended. Update it to v1.0.2 with DQ9 Extended's installer (damien080505.github.io/DQ9-Extended), then select the new ROM."
+
+[[game.rom_hints]]
+sha1 = [
+    "c7c3014c237900c8281289b8bc76a781969b6278",  # USA, no Extended
+    "7fc827df3c838c66062770c8f459561f6c6a8809",  # Extended v1.0.2 (USA)
+    "afb58deaa3391f568748190ddd335dd6e0a6e373",  # Extended v1.0 (USA)
+    "7f1e24af8981c503a1b0fe04dfe7011c54948563",  # Extended v1.0.1 (USA)
+    "4b219246c06343ad56cedfb183ea3bd737776eda",  # Japan, no Extended
+    "bae43f3574a331f5963a90b2fb48f9c536a395f1",  # Extended v1.0.2 (Japan)
+    "3e1eced54cfbafad37ea5426a7c3b32314381942",  # Extended v1.0 (Japan)
+    "e87f13151b3daba91819038095e144044fc83b2a",  # Extended v1.0.1 (Japan)
+]
+french = "Cette ROM vient d'une autre région. Ce jeu ne fonctionne qu'avec la ROM européenne de Dragon Quest IX (anglais, français, allemand, espagnol, italien) transformée en DQ9 Extended v1.0.2 avec l'installateur de DQ9 Extended (damien080505.github.io/DQ9-Extended)."
+english = "This ROM is from another region. This game runs only the European Dragon Quest IX ROM (English, French, German, Spanish, Italian) turned into DQ9 Extended v1.0.2 with DQ9 Extended's installer (damien080505.github.io/DQ9-Extended)."
+
 [display]
 # One window led by the DS main screen (engine A's LCD). Backtick swaps the
 # two screens.

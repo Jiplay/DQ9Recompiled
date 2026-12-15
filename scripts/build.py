@@ -53,7 +53,7 @@ RECIPE_OPTIONS = [
 # named ASSET_FORMAT ({tag} the release tag, {platform} platform_id()) plus
 # .zip (Windows), .tar.gz (Linux), .dmg (macOS) or .apk (Android); the
 # release workflow uploads them under these names.
-UPDATE_REPO = ""  # Extended: no self-updater (it would offer the normal game)
+UPDATE_REPO = "Jiplay/DQ9Recompiled"  # Extended: the fork publishes only DQ9Extended releases
 ASSET_FORMAT = PROJECT_NAME + "-{tag}-{platform}"
 
 # The runner always links the recompiled FreeBIOS banks, which are not part of
@@ -523,7 +523,7 @@ def do_package(name):
 
     # game.toml is embedded in the executable and it needs no dumps, so it
     # ships on its own with the licenses. pkg/ holds the same files loose.
-    files = [exe, "LICENSE", "LICENSE-GPL", "README.md"]
+    files = [exe, "LICENSE", "LICENSE-GPL", "README.md", "JOUER.md"]
     pkg_dir = "pkg"
     if os.path.isdir(pkg_dir):
         shutil.rmtree(pkg_dir)

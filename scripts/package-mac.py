@@ -33,7 +33,7 @@ MINIMUM_SYSTEM_VERSION = "13.0"
 # Inside the bundle, not beside it in the image: the updater copies every
 # top-level entry of the image next to the installed .app, which is usually
 # /Applications.
-FILES_IN_RESOURCES = ["LICENSE", "LICENSE-GPL", "README.md"]
+FILES_IN_RESOURCES = ["LICENSE", "LICENSE-GPL", "README.md", "JOUER.md"]
 # The unpacked ROM build.py configures from (its NDS_EXE_ICON_ROM), whose
 # banner icon becomes the app's.
 ROM_DIR = os.path.join("assets", "YDQP")

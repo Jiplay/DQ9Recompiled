@@ -15,6 +15,10 @@ Feel free to visit DQ9Recompiled's [official Discord server](https://discord.gg/
 
 ### DQ9 Extended (this fork)
 
+**To play DQ9 Extended on PC or Mac, read
+[JOUER.md](https://github.com/Jiplay/DQ9Recompiled/blob/extended-build/JOUER.md)**
+(en français, with an English part).
+
 This fork tracks [DQ9 Extended](https://github.com/damien080505/DQ9-Extended),
 a fan mod, and works on running it on the recompiled build.
 
@@ -27,7 +31,8 @@ a fan mod, and works on running it on the recompiled build.
 | Weekly check | [![DQ9 Extended watch](https://github.com/Jiplay/DQ9Recompiled/actions/workflows/extended-watch.yml/badge.svg)](https://github.com/Jiplay/DQ9Recompiled/actions/workflows/extended-watch.yml): opens an [issue](https://github.com/Jiplay/DQ9Recompiled/issues?q=label%3Adq9-extended) when Extended has new commits |
 
 The source of these values is [`config/extended.toml`](config/extended.toml).
-No build made from Extended is shared: it has no license yet.
+Builds are shared with the agreement of DQ9 Extended's author, in this
+fork's [releases](https://github.com/Jiplay/DQ9Recompiled/releases).
 
 |   |   |
 |:---:|:---:|
