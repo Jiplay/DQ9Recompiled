@@ -88,6 +88,7 @@ bool Dq9ClosePrompt(NdsClosePrompt* prompt) {
     // A quick save, so the game can be resumed later.
     prompt->offer_save = true;
     prompt->save = dq9::Tr("close", "quick_save", dq9::TextLanguage());
+    prompt->again.push_back(dq9::Tr("close", "sure", dq9::TextLanguage()));
     prompt->lines.push_back(
         dq9::Tr("close", "resume_later", dq9::TextLanguage()));
     return true;
