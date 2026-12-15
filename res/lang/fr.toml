@@ -196,3 +196,12 @@ v_5x = "5x"
 # The game's keyboard typing a netplay chat line (src/hooks/game_chat.cpp).
 [chat]
 prompt = "Tapez votre message"
+
+# The confirmation before closing the game (src/hooks/close_guard.cpp).
+[close]
+lost = "Tout votre avancement sera perdu."
+keep_playing = "Continuer à jouer"
+quit = "Quitter"
+quick_save = "Sauvegarde rapide et quitter"
+resume_later = "Faire une sauvegarde rapide pour reprendre plus tard?"
+saving = "Sauvegarde en cours..."

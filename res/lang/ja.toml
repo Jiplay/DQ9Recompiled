@@ -194,3 +194,12 @@ v_5x = "5x"
 
 [chat]
 prompt = "チャットを書く"
+
+# 終了の確認（src/hooks/close_guard.cpp）：どちらの場合も失われるもの、フィールドでは先にクイックセーブするか。
+[close]
+lost = "セーブしていない分は　すべて　きえてしまいます。"
+keep_playing = "プレイを　つづける"
+quit = "ゲームをおわる"
+quick_save = "クイックセーブして　おわる"
+resume_later = "あとで　つづけられるように　クイックセーブしますか？"
+saving = "セーブちゅう…"

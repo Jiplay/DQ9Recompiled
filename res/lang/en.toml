@@ -222,3 +222,13 @@ v_5x = "5x"
 # The game's keyboard typing a netplay chat line (src/hooks/game_chat.cpp).
 [chat]
 prompt = "Write a chat message"
+
+# The confirmation before closing the game (src/hooks/close_guard.cpp): what is
+# lost either way, and in the overworld whether a quick save comes first.
+[close]
+lost = "All of your progress will be lost."
+keep_playing = "Keep playing"
+quit = "Quit"
+quick_save = "Quick save and quit"
+resume_later = "Make a quick save so you can resume later?"
+saving = "Saving..."

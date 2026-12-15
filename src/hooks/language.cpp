@@ -656,8 +656,25 @@ void CampText() {
     Release(job);
 }
 
+}  // namespace
+
+// For other hooks: queue a call of the game's own code for this field pass
+// (close_guard.cpp's quick save).
+void Dq9FieldCall(uint32_t target, std::vector<uint32_t> args,
+                  std::function<void(uint32_t r0)> then) {
+    GuestCall call;
+    call.target = target;
+    for (size_t i = 0; i < args.size() && i < 4; ++i) call.args[i] = args[i];
+    call.then = std::move(then);
+    g_driver.queue.push_back(std::move(call));
+}
+void Dq9CloseSavePlan();  // close_guard.cpp, once per field pass
+
+namespace {
+
 // What to call this pass (r10 = the field loop's object).
 void PlanField(uint32_t field) {
+    Dq9CloseSavePlan();
     if (SessionReloadDue()) Call(kSessionTextLoad, {});
     if (InMainRam(field)) ActionNames(field);
     CampText();
