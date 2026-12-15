@@ -69,8 +69,11 @@ jobs:
           - platform: mac-amd64
             runner: macos-26-intel
 
+          # macos-26 (Apple Silicon) jobs on this fork kept going unassigned
+          # ("not acquired by Runner of type hosted"); macos-15 is Apple
+          # Silicon too, and the app targets macOS 13.
           - platform: mac-arm64
-            runner: macos-26
+            runner: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v6

@@ -122,8 +122,15 @@ jobs:
             '#define NDS_RUNNER_BUILD_COMMIT "ci"' '#define NDS_RUNNER_BUILD_DIRTY 0' \
             '#define NDS_FRAMEWORK_VERSION "ci"' '#define NDS_GAME_VERSION "ci"' \
             > "$RUNNER_TEMP/gen/nds_build_id.h"
+          # What the runner's CMake generates for player_launch.cpp when no
+          # game.toml or recipe is embedded.
+          printf '0x00\n' > "$RUNNER_TEMP/gen/nds_title_config.inc"
+          printf '%s\n' 'struct NdsBuiltinRecipe {' '    const unsigned char* data;' \
+            '    unsigned long size;' '};' \
+            'static const NdsBuiltinRecipe kReleaseRecipes[] = {' '    {nullptr, 0},' '};' \
+            > "$RUNNER_TEMP/gen/nds_release_recipes.inc"
           flags=(-fsyntax-only -std=c++20 -w
-                 -I"$N/runner/src" -I"$N/runner/vendor/melonds" -I"$N/runner/vendor/miniz"
+                 -I"$N/runner/src" -I"$N/runner/vendor/melonds" -I"$N/runner/vendor/miniz" -I"$N/runner/vendor/picosha2"
                  -I"$N/recompiler/armv4t" -I"$N/recompiler/support" -I"$N/recompiler/third_party"
                  -I"$N/external/arm-recomp-core/common" -I"$N/vendor/freebios"
                  -I"$RUNNER_TEMP/gen")
