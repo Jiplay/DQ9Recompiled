@@ -787,6 +787,29 @@ address = 0x020A9EC8      # function entry (the save image is built)
 mode = "arm"
 name = "Dq9SaveBuilt"
 
+# The backup's asynchronous reads and writes (0x02075920, 0x02075ADC with
+# r3 = 1) hold the card lock (id at 0x02108DFE, byte 0x02108DFC 0 while
+# held) until the caller polls them done and releases it, 0x02075CC8. A save
+# the field plays on through (the autosave) polls once per field pass, but a
+# file the field loads meanwhile waits for that lock in a loop, and the pass
+# never comes. So the job's completion callback (a no-op) releases the lock
+# itself while such a save waits, and the release does nothing once the lock
+# is free. Handlers: src/hooks/close_guard.cpp.
+[[hook]]
+address = 0x020758B4      # bx lr (the backup jobs' callback)
+mode = "arm"
+name = "Dq9BackupJobDone"
+on_true = "jump"
+jump_address = 0x02075CC8 # the release, returning to the callback's caller
+on_false = "continue"
+
+[[hook]]
+address = 0x02075CC8      # function entry, before push {r3, lr}
+mode = "arm"
+name = "Dq9BackupRelease"
+on_true = "return"
+on_false = "continue"
+
 [[hook]]
 address = 0x020AA928      # bl 0x02075ADC (r1 = mgr, r2 = 0xA0)
 mode = "arm"

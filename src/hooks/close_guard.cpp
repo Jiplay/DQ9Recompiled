@@ -53,6 +53,21 @@ constexpr uint32_t kHeap = 0x02114E20u;        // the save's own heap
 constexpr uint32_t kHeapAlloc = 0x02012D98u;   // (heap, size): memory or 0
 constexpr uint32_t kHeapFree = 0x02012DB4u;    // (heap, memory)
 
+// The save's first step (its state 0) calls 0x0202F7B8, which cancels every
+// file load still pending and leaves the file manager suspended (flag 4 at
+// +1932, which only the camp menu's 0x0202F7D8/0x0202F7F8 pair lifts). So
+// the camp menu waits (its state 99) until the manager has no load pending,
+// its count at +292: an area still loading (getting off the Starflight
+// Express) would otherwise never finish, and the game hangs.
+constexpr uint32_t kFileManager = 0x02104308u;  // pointer, 0x0202F7A8
+constexpr uint32_t kFilesPending = 292u;
+
+bool FileLoadsPending() {
+    const uint32_t manager = bus_read_u32(kFileManager);
+    if (manager < 0x02000000u || manager + kFilesPending + 4u > 0x02400000u) return true;
+    return bus_read_u32(manager + kFilesPending) != 0u;
+}
+
 // The church's book and quill (data/ani/pen.pac, docs/re/models.md "The book
 // and quill"), shown while the quick save runs instead of the spinner. The
 // pack is a Nitro cell pack (NCER + NCGR + NCLR) with an animation bank
@@ -444,7 +459,7 @@ void Autosave(bool title, bool box_up, uint64_t unsaved) {
         w.map = map;
     }
     const bool calm = !battle && OverworldIdle() && !dq9::FieldCutscene() &&
-                      !box_up && bus_read_u32(kComm) == 0 &&
+                      !box_up && bus_read_u32(kComm) == 0 && !FileLoadsPending() &&
                       g_run == SaveRun::Idle && !g_autosave_requested &&
                       !nds_close_prompt_active();
     w.calm = calm ? std::min(w.calm + 1, kCalmFrames) : 0;
@@ -492,6 +507,24 @@ NDS_TITLE_HOOK void Dq9SaveBuilt() {
     g_unsaved.store(0, std::memory_order_release);
 }
 
+// The backup's card lock: its byte is 0 while a job holds it (0x02075920,
+// 0x02075ADC), 1 once 0x02075CC8 has released it.
+constexpr uint32_t kBackupIdle = 0x02108DFCu;
+
+// 0x020758B4, the backup jobs' callback, as a job ends: while a quick save
+// waits for the next field pass to poll its job, the lock is released right
+// away (the jump to 0x02075CC8), so a file the field loads meanwhile does not
+// wait on it forever. Not while a step runs: a job the step waits for itself
+// releases its lock there.
+NDS_TITLE_HOOK bool Dq9BackupJobDone() {
+    return g_run == SaveRun::Stepping && bus_read_u8(kBackupIdle) == 0u;
+}
+
+// 0x02075CC8, at its entry: a lock already released is not released again
+// (the save's poll after the callback above), which would free someone
+// else's hold on the card.
+NDS_TITLE_HOOK bool Dq9BackupRelease() { return bus_read_u8(kBackupIdle) != 0u; }
+
 // Once per field pass, on the CPU thread (language.cpp's driver): the quick
 // save asked for, by the prompt or the autosave, a step of the game's own code
 // at a time.
@@ -517,6 +550,8 @@ void Dq9CloseSavePlan() {
             break;
         }
         case SaveRun::Stepping:
+            // The first step only once no file is loading (kFileManager).
+            if (bus_read_u8(g_state_block) == 0u && FileLoadsPending()) return;
             g_run = SaveRun::StepQueued;
             Dq9FieldCall(kSaveStep, {g_state_block, kSaveBuffer, 0u, 1u},
                          [](uint32_t finished) {
