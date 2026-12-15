@@ -668,6 +668,11 @@ void Dq9FieldCall(uint32_t target, std::vector<uint32_t> args,
     call.then = std::move(then);
     g_driver.queue.push_back(std::move(call));
 }
+// Drops the calls not made yet (close_guard.cpp, for a save cut short by
+// the title): between passes, so none is running.
+void Dq9FieldCallsDrop() {
+    if (!g_driver.active) g_driver.queue.clear();
+}
 void Dq9CloseSavePlan();  // close_guard.cpp, once per field pass
 
 namespace {

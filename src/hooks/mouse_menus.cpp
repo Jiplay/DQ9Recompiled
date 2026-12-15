@@ -1012,22 +1012,23 @@ bool MonsterListTop(uint32_t* held) {
 // (quit_to_title.cpp).
 void Dq9PowerOffScreenInput(uint32_t keys);
 
-// The field's state for the confirmation before closing the game
-// (close_guard.cpp), sampled here every frame: the prompter runs on the
-// frontend's thread, which cannot read guest RAM.
-void Dq9CloseGuard();
+// The field's state for the confirmation before closing the game and for
+// the autosave (close_guard.cpp), sampled here every frame: the prompter runs
+// on the frontend's thread, which cannot read guest RAM.
+void Dq9CloseGuard(bool box_up);
 
 // Before `strh r0, [r5]` at 0x0201232C (the pad update): r0 = keys held this
 // frame. A fresh click on the top screen while a message box is up adds A for
 // this one frame (the next frame's update drops it again).
 NDS_TITLE_HOOK void Dq9MessageTopClick(uint32_t* held) {
     Dq9PowerOffScreenInput(*held);
-    // The close prompt's view of the game, every frame (close_guard.cpp).
-    Dq9CloseGuard();
     NoteTopClick();
     const uint32_t owner = bus_read_u32(kMessageOwner);
     const uint32_t messages = owner != 0 ? bus_read_u32(owner + 28u) : 0u;
     const bool box_up = messages != 0 && bus_read_u32(messages + 2456u) != 0;
+    // The close prompt's and the autosave's view of the game, every frame
+    // (close_guard.cpp).
+    Dq9CloseGuard(box_up);
     // A new right click advances a box that has finished printing, as in the
     // dialogues (Dq9TextAdvanceRightClick, text_instant.cpp, sets the
     // manager's advance flag, and Dq9TextInstant prints the text at once

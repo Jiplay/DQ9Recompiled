@@ -1,6 +1,7 @@
 // The confirmation before closing the game (ndsrecomp runner/src/
 // close_prompt.h): what a close asks about, and whether it may offer a quick
-// save instead of only quitting.
+// save instead of only quitting. And the autosave (Quality of life >
+// Autosave), which makes the same quick save in the background.
 //
 // The prompter runs on the frontend's thread while the guest does not, so it
 // cannot read guest RAM: the field state is sampled every frame instead (the
@@ -13,11 +14,21 @@
 //   prompt offers nothing but Quit.
 // * Anywhere in the overworld: the game's quick save can resume it, so the
 //   prompt offers that too.
+// * Either way it says how much play would be lost: the emulated time since
+//   the last save (any of them: the church's, a quick save, an autosave), or
+//   since the game was started from the title.
+//
+// The autosave makes a quick save after a battle and on entering another area
+// (see Autosave), while the game plays on: the book and quill turns in the
+// bottom-right corner until it is written.
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <cstdio>
+#include <mutex>
+#include <string>
 #include <vector>
 
 #include "close_prompt.h"
@@ -25,6 +36,7 @@
 #include "dq9_scene.h"
 #include "lang.h"
 #include "title_hooks.h"
+#include "title_settings.h"
 
 void Dq9FieldCall(uint32_t target, std::vector<uint32_t> args,
                   std::function<void(uint32_t r0)> then);  // language.cpp
@@ -52,7 +64,6 @@ constexpr int kBookSequence = 1;  // 0 is a trail of sparks, 1 the book
 constexpr int kBookScale = 2;
 
 struct Book {
-    bool tried = false;
     int w = 0, h = 0;
     std::vector<NdsCloseFrame> frames;
 };
@@ -146,19 +157,16 @@ bool DecodeCells(const uint8_t* d, uint32_t size, std::vector<Cell>* out) {
     return true;
 }
 
-Book& book() {
-    static Book b;
-    if (b.tried) return b;
-    b.tried = true;
+void LoadBook(Book& b) {
     const uint8_t* d = nullptr;
     uint32_t size = 0;
-    if (!nds_io_cartridge_file(kBookFile, &d, &size) || size < 64) return b;
+    if (!nds_io_cartridge_file(kBookFile, &d, &size) || size < 64) return;
     std::vector<Cell> cells;
     const uint8_t* knba = Find(d, size, "KNBA");
-    if (!knba || !DecodeCells(d, size, &cells)) return b;
+    if (!knba || !DecodeCells(d, size, &cells)) return;
     const uint8_t* k = knba + 8;
     const int nseq = int(Le(k, 2));
-    if (kBookSequence >= nseq) return b;
+    if (kBookSequence >= nseq) return;
     const uint32_t seq_at = Le(k + 4, 4), frame_at = Le(k + 8, 4), data_at = Le(k + 12, 4);
     const uint8_t* seq = k + seq_at + 16 * kBookSequence;
     const uint32_t count = Le(seq, 4), start = Le(seq + 12, 4) / 8;
@@ -168,7 +176,7 @@ Book& book() {
     for (uint32_t j = start; j < start + count; ++j) {
         const uint8_t* f = k + frame_at + 8 * j;
         const size_t cell = Le(k + data_at + Le(f, 4), 2);
-        if (cell >= cells.size() || cells[cell].argb.empty()) return b;
+        if (cell >= cells.size() || cells[cell].argb.empty()) return;
         steps.push_back({int(cell), int(Le(f + 4, 2)) * 1000 / 60});
         // The box of the pixels that show (a cell has clear padding), over all
         // the frames, so the picture is centred and does not jump.
@@ -182,7 +190,7 @@ Book& book() {
                     y1 = std::max(y1, c.y0 + y + 1);
                 }
     }
-    if (steps.empty()) return b;
+    if (steps.empty()) return;
     for (const Step& st : steps) {
         const Cell& c = cells[size_t(st.cell)];
         NdsCloseFrame frame;
@@ -222,8 +230,81 @@ Book& book() {
             for (NdsClosePromptRect& r : f.rects) r.x += shift;
         b.w = 2 * ((half + 1) / 2);
     }
+}
+
+// The book, decoded once whichever thread asks first (the frontend's prompter
+// or the CPU thread's autosave).
+const Book& book() {
+    static Book b;
+    static std::once_flag once;
+    std::call_once(once, [] { LoadBook(b); });
     return b;
 }
+
+// ---- Autosave (Quality of life > Autosave) ----------------------------------
+
+constexpr const char* kAutosaveChoices[] = {"Off", "On"};
+
+constexpr NdsTitleSetting kAutosave = {
+    "autosave",
+    "Autosave",
+    "Makes a quick save in the background after a battle and on entering "
+    "another area.",
+    0, 1, 1,
+    kAutosaveChoices, sizeof(kAutosaveChoices) / sizeof(kAutosaveChoices[0]),
+    nullptr,
+    0,
+};
+
+const int kAutosaveId = nds_title_setting_register(&kAutosave);
+
+// When one is due, in emulated frames (59.8261 a second) since the last save:
+// back in the field after a battle (any battle takes longer than this), or on
+// a map of its own after a change of map, but not every time a house is
+// walked in and out of.
+constexpr uint64_t kAfterBattleFrames = 10u * 60u;
+constexpr uint64_t kAfterMapFrames = 60u * 60u;
+// And only once the field has been calm (see Autosave) for this long, so a
+// battle's or a door's own events are over, and none starts right away.
+constexpr int kCalmFrames = 60;
+
+// The current map (as dq9::InGrotto reads it) and DQ9's multiplayer
+// (battle_multipliers.cpp's kComm: nonzero while it is on).
+constexpr uint32_t kMap = 0x020FB3F0u;
+constexpr uint32_t kComm = 0x020FEFECu;
+
+// ---- Time since the last save ------------------------------------------------
+
+// The emulated VBlank of the last save, or of the start of the game when there
+// has been none since (the title resets it as long as it shows): CPU thread.
+// The frames since then, for the frontend's prompter.
+uint64_t g_saved_at = 0;
+std::atomic<uint64_t> g_unsaved{0};
+
+// `frames` as the prompt shows it: "1 h 5 min", "3 min 12 s", "40 s".
+std::string Duration(uint64_t frames, uint32_t language) {
+    const uint64_t seconds = frames * 10000u / 598261u;
+    const uint64_t h = seconds / 3600u, m = seconds / 60u % 60u, s = seconds % 60u;
+    std::string text = dq9::Tr("close", h ? "time_hm" : m ? "time_ms" : "time_s", language);
+    auto put = [&text](const char* field, uint64_t value) {
+        const size_t at = text.find(field);
+        if (at != std::string::npos) text.replace(at, std::strlen(field), std::to_string(value));
+    };
+    put("{h}", h);
+    put("{m}", m);
+    put("{s}", s);
+    return text;
+}
+
+// `text` with its "{}" replaced by `value`.
+std::string Fill(const char* text, const std::string& value) {
+    std::string out = text;
+    const size_t at = out.find("{}");
+    if (at != std::string::npos) out.replace(at, 2, value);
+    return out;
+}
+
+// ---- The close prompt -----------------------------------------------------
 
 // The game is running and the overworld is idle (nothing of it open), each a
 // sample of one frame: written by the CPU thread (Dq9CloseGuard), read by the
@@ -238,9 +319,11 @@ Sample& sample() {
     return s;
 }
 
-// The quick save asked for: seen by the CPU thread, which performs it (and
-// says when) once it can call into the game. See Dq9CloseGuard.
+// The quick saves asked for: the close prompt's (seen by the CPU thread,
+// which performs it and says when, once it can call into the game; see
+// Dq9CloseGuard) and the autosave's (asked for by the CPU thread itself).
 std::atomic<bool> g_save_requested{false};
+bool g_autosave_requested = false;
 
 constexpr bool kQuickSaveWired = true;
 
@@ -257,14 +340,18 @@ bool OverworldIdle() {
 }
 
 // The prompt the frontend draws, from the last sample: what is lost either
-// way, and in the overworld whether a quick save can be made first.
+// way (the play since the last save), and in the overworld whether a quick
+// save can be made first.
 bool Dq9ClosePrompt(NdsClosePrompt* prompt) {
     const Sample& s = sample();
     if (!s.running.load(std::memory_order_acquire)) return false;
 
-    prompt->confirm = dq9::Tr("close", "quit", dq9::TextLanguage());
-    prompt->cancel = dq9::Tr("close", "keep_playing", dq9::TextLanguage());
-    prompt->saving = dq9::Tr("close", "saving", dq9::TextLanguage());
+    const uint32_t language = dq9::TextLanguage();
+    const std::string unsaved =
+        Duration(g_unsaved.load(std::memory_order_acquire), language);
+    prompt->confirm = dq9::Tr("close", "quit", language);
+    prompt->cancel = dq9::Tr("close", "keep_playing", language);
+    prompt->saving = dq9::Tr("close", "saving", language);
     const Book& b = book();
     if (!b.frames.empty()) {
         prompt->frames = b.frames;
@@ -272,7 +359,7 @@ bool Dq9ClosePrompt(NdsClosePrompt* prompt) {
         prompt->frame_h = b.h;
         prompt->frame_scale = kBookScale;
     }
-    prompt->lines.push_back(dq9::Tr("close", "lost", dq9::TextLanguage()));
+    prompt->lines.push_back(Fill(dq9::Tr("close", "lost", language), unsaved));
 
     const bool idle = s.idle.load(std::memory_order_acquire);
     if (!idle || !kQuickSaveWired) {
@@ -281,10 +368,9 @@ bool Dq9ClosePrompt(NdsClosePrompt* prompt) {
     }
     // A quick save, so the game can be resumed later.
     prompt->offer_save = true;
-    prompt->save = dq9::Tr("close", "quick_save", dq9::TextLanguage());
-    prompt->again.push_back(dq9::Tr("close", "sure", dq9::TextLanguage()));
-    prompt->lines.push_back(
-        dq9::Tr("close", "resume_later", dq9::TextLanguage()));
+    prompt->save = dq9::Tr("close", "quick_save", language);
+    prompt->again.push_back(Fill(dq9::Tr("close", "sure", language), unsaved));
+    prompt->lines.push_back(dq9::Tr("close", "resume_later", language));
     return true;
 }
 
@@ -292,16 +378,81 @@ bool Dq9ClosePrompt(NdsClosePrompt* prompt) {
 // performs it at its own next safe frame.
 void Dq9CloseSave() { g_save_requested.store(true, std::memory_order_release); }
 
-// The quick save's progress, on the CPU thread: nothing, waiting for its state
-// block, or stepping.
+// ---- The quick save, on the CPU thread --------------------------------------
+
+// Its progress: nothing, waiting for its state block, or stepping. One runs
+// at a time, the close prompt's or the autosave's (`g_run_for_close`); the
+// game itself writes the backup asynchronously and the steps only poll it,
+// so the field plays on meanwhile (the save pauses one of the field's event
+// queues, flag 0x10 of the field object, until it is done).
 enum class SaveRun { Idle, Allocating, Stepping, StepQueued };
 SaveRun g_run = SaveRun::Idle;
+bool g_run_for_close = false;
 uint32_t g_state_block = 0;
 
 void SaveDone() {
     g_run = SaveRun::Idle;
     g_state_block = 0;
-    nds_close_prompt_ready();
+    if (g_run_for_close) {
+        nds_close_prompt_ready();
+    } else {
+        nds_save_badge_hide();
+        std::fprintf(stderr, "[autosave] done\n");
+    }
+}
+
+// The autosave's badge: the book at its own size.
+NdsSaveBadge BadgeLook() {
+    NdsSaveBadge look;
+    const Book& b = book();
+    look.frames = b.frames;
+    look.frame_w = b.w;
+    look.frame_h = b.h;
+    look.frame_scale = 1;
+    return look;
+}
+
+// What makes an autosave due, followed every frame (Dq9CloseGuard).
+struct Watch {
+    bool battle = false;  // in one the last frame
+    int map = -1;         // the map of the last field frame
+    bool due = false;
+    int calm = 0;         // frames in a row the field has been calm
+};
+Watch g_watch;
+
+// Due after a battle or a change of map, and asked for once the field has
+// been calm for a while: the overworld idle (OverworldIdle), with no event
+// running and no message box up, no multiplayer, and no save or close prompt
+// already going.
+void Autosave(bool title, bool box_up, uint64_t unsaved) {
+    Watch& w = g_watch;
+    if (title || nds_title_setting_value(kAutosaveId) == 0) {
+        w = Watch{};
+        return;
+    }
+    const bool battle = dq9::InBattle();
+    if (battle) {
+        w.battle = true;
+    } else if (w.battle) {
+        w.battle = false;
+        if (unsaved >= kAfterBattleFrames) w.due = true;
+    }
+    if (!battle && dq9::FieldLoaded()) {
+        const int map = static_cast<int>(bus_read_u16(kMap));
+        if (w.map >= 0 && map != w.map && unsaved >= kAfterMapFrames) w.due = true;
+        w.map = map;
+    }
+    const bool calm = !battle && OverworldIdle() && !dq9::FieldCutscene() &&
+                      !box_up && bus_read_u32(kComm) == 0 &&
+                      g_run == SaveRun::Idle && !g_autosave_requested &&
+                      !nds_close_prompt_active();
+    w.calm = calm ? std::min(w.calm + 1, kCalmFrames) : 0;
+    if (!w.due || w.calm < kCalmFrames) return;
+    w.due = false;
+    g_autosave_requested = true;
+    std::fprintf(stderr, "[autosave] %llu s since the last save, saving\n",
+                 static_cast<unsigned long long>(unsaved * 10000u / 598261u));
 }
 
 const bool kRegistered = (nds_close_prompt_set(&Dq9ClosePrompt),
@@ -309,19 +460,49 @@ const bool kRegistered = (nds_close_prompt_set(&Dq9ClosePrompt),
 
 }  // namespace
 
-// Every field frame's guest state, for the prompter above. Called from the pad
-// update's hook (mouse_menus.cpp).
-void Dq9CloseGuard() {
-    sample().running.store(dq9::GameModeRunning(), std::memory_order_release);
+void Dq9FieldCallsDrop();  // language.cpp
+
+// Every frame's guest state (the pad update's hook, mouse_menus.cpp, with
+// whether a message box is up), for the prompter above and the autosave.
+void Dq9CloseGuard(bool box_up) {
+    const bool running = dq9::GameModeRunning();
+    const bool title = !running || dq9::TitleScreen();
+    const uint64_t now = nds_event_counts().vblank9;
+    // The game starts when the title is gone; a savestate can take the count
+    // back before the last save.
+    if (title || now < g_saved_at) g_saved_at = now;
+    const uint64_t unsaved = now - g_saved_at;
+    g_unsaved.store(unsaved, std::memory_order_release);
+    sample().running.store(running, std::memory_order_release);
     sample().idle.store(OverworldIdle(), std::memory_order_release);
+
+    // Back on the title with a save half done (quit to title): its calls are
+    // dropped, so none runs on in the next game.
+    if (title && g_run != SaveRun::Idle) {
+        Dq9FieldCallsDrop();
+        std::fprintf(stderr, "[autosave] save given up on the title\n");
+        SaveDone();
+    }
+    Autosave(title, box_up, unsaved);
+}
+
+// 0x020A9EC8, at its entry: a save builds its image, the game as it is now.
+NDS_TITLE_HOOK void Dq9SaveBuilt() {
+    g_saved_at = nds_event_counts().vblank9;
+    g_unsaved.store(0, std::memory_order_release);
 }
 
 // Once per field pass, on the CPU thread (language.cpp's driver): the quick
-// save asked for by the prompt, a step of the game's own code at a time.
+// save asked for, by the prompt or the autosave, a step of the game's own code
+// at a time.
 void Dq9CloseSavePlan() {
     switch (g_run) {
-        case SaveRun::Idle:
-            if (!g_save_requested.exchange(false, std::memory_order_acq_rel)) return;
+        case SaveRun::Idle: {
+            const bool close = g_save_requested.exchange(false, std::memory_order_acq_rel);
+            if (!close && !g_autosave_requested) return;
+            g_autosave_requested = false;
+            g_run_for_close = close;
+            if (!close) nds_save_badge_show(BadgeLook());
             g_run = SaveRun::Allocating;
             Dq9FieldCall(kHeapAlloc, {kHeap, 8u}, [](uint32_t block) {
                 if (block == 0) {
@@ -334,6 +515,7 @@ void Dq9CloseSavePlan() {
                 g_run = SaveRun::Stepping;
             });
             break;
+        }
         case SaveRun::Stepping:
             g_run = SaveRun::StepQueued;
             Dq9FieldCall(kSaveStep, {g_state_block, kSaveBuffer, 0u, 1u},
@@ -350,3 +532,4 @@ void Dq9CloseSavePlan() {
             break;
     }
 }
+

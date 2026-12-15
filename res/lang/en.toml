@@ -83,6 +83,7 @@ title_recent_commands = "Last used first"
 title_camera_mode = "Camera zoom"
 title_camera_distance = "Manual camera distance"
 title_unlock_camera_rotation = "Unlock camera rotation"
+title_autosave = "Autosave"
 title_camera_buttons = "Extra btn. opacity"
 title_language = "Language"
 title_ui_size = "UI size"
@@ -174,6 +175,7 @@ d_title_recent_commands = "In battle, each character's last used spells, abiliti
 d_title_camera_mode = "Auto follows the window size. Manual uses the distance set with the mouse wheel or the right stick."
 d_title_camera_distance = "How far the camera sits in Manual zoom. Above 100% zooms out."
 d_title_unlock_camera_rotation = "Lets L and R turn the field camera all the way round. L+R resets it."
+d_title_autosave = "Quick saves in the background after a battle and on entering another area."
 d_title_camera_buttons = "On-screen buttons for play without a pad. Off hides them."
 d_title_language = "The game's text language."
 d_title_ui_size = "Keeps text boxes and menus at a fixed size, so a big window shows more of the scene."
@@ -225,11 +227,16 @@ prompt = "Write a chat message"
 
 # The confirmation before closing the game (src/hooks/close_guard.cpp): what is
 # lost either way, and in the overworld whether a quick save comes first.
+# {} in lost and sure is the play since the last save, as time_hm (an hour or
+# more), time_ms (a minute or more) or time_s gives it.
 [close]
-lost = "All of your progress will be lost."
+lost = "Your progress since the last save ({}) will be lost."
 keep_playing = "Keep playing"
 quit = "Quit"
 quick_save = "Quick save and quit"
 resume_later = "Make a quick save so you can resume later?"
 saving = "Saving..."
-sure = "Quit without saving? All of your progress will be lost."
+sure = "Quit without saving? Your progress since the last save ({}) will be lost."
+time_hm = "{h} h {m} min"
+time_ms = "{m} min {s} s"
+time_s = "{s} s"

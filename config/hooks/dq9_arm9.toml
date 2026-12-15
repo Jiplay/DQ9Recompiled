@@ -778,6 +778,15 @@ registers = ["r0"]
 # Save: 0x020A9EC8 builds the image (state machine 0x020AAD2C writes it to
 # EEPROM [0x10, 0x6FF4) and the backup copy at 0x8010). Load: 0x020AAF94
 # and 0x020AB324 (from ov31) copy the block back into mgr.
+#
+# Every save (the church's, the camp menu's quick save, the close prompt's
+# and the autosave) builds its image here, once: the time since the last
+# save starts again from this point. Handler: src/hooks/close_guard.cpp.
+[[hook]]
+address = 0x020A9EC8      # function entry (the save image is built)
+mode = "arm"
+name = "Dq9SaveBuilt"
+
 [[hook]]
 address = 0x020AA928      # bl 0x02075ADC (r1 = mgr, r2 = 0xA0)
 mode = "arm"
