@@ -155,6 +155,16 @@ def write_info_plist(contents_dir, version, has_icon):
         # Without this the window server upscales the window, which on
         # Retina is visibly soft.
         "NSHighResolutionCapable": True,
+        # Opens a .nds dropped on the app's icon (Dock, Finder) or chosen
+        # with Open With: the player turns it into the first-launch ROM
+        # (player_launch.cpp, launch_document). Alternate: never the
+        # default app for .nds files.
+        "CFBundleDocumentTypes": [{
+            "CFBundleTypeName": "Nintendo DS ROM",
+            "CFBundleTypeRole": "Viewer",
+            "CFBundleTypeExtensions": ["nds"],
+            "LSHandlerRank": "Alternate",
+        }],
     }
     if has_icon:
         info["CFBundleIconFile"] = ICON_FILE

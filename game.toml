@@ -20,12 +20,30 @@ id = "YDQP"
 name = "DQ9 Extended v1.0.2 (Europe)"
 sha1 = "44090ba0d2a46308057047dc72f5d74605700770"
 
+# The player's original Europe ROM becomes the Extended one: Extended's own
+# patch is downloaded from its repository (never shipped with the game),
+# checked, applied and the result checked. The same values as
+# config/extended.toml: update both for a new Extended release.
+[[game.rom_patches]]
+name = "DQ9 Extended v1.0.2"
+from = "ff761d349709f329c8ac4bd0023fdce21861e8a1"  # Europe
+to = "44090ba0d2a46308057047dc72f5d74605700770"    # DQ9 Extended v1.0.2 (Europe)
+url = "https://github.com/damien080505/DQ9-Extended/raw/c4157453315d20387f5746e91a8041261eac3013/PATCHS/DQ9_Extended_v1.0.2_EUR.xdelta"
+sha256 = "d32f06b92f19cd44a97b91f179bda8431441683e8f7b74d140d7759fa17e0836"
+size = 25752201
+
+# The first-launch request for a ROM (either one works).
+[game.rom_prompt]
+french = "Pour jouer, sélectionnez sur l'écran suivant votre ROM européenne de Dragon Quest IX (un fichier .nds) : la ROM d'origine, que le jeu transforme en DQ9 Extended v1.0.2 (il faut une connexion Internet), ou une ROM déjà en DQ9 Extended v1.0.2."
+english = "To play, select your European Dragon Quest IX ROM (a .nds file) on the next screen: the original ROM, which the game turns into DQ9 Extended v1.0.2 (this needs an Internet connection), or a ROM already patched to DQ9 Extended v1.0.2."
+
 # What to tell a player who picks a ROM this build does not run (SHA-1s from
 # Extended's CHECKSUMS.txt). Languages without a text get the English one.
+# The Europe ROM's is shown only when its patch could not be applied.
 [[game.rom_hints]]
 sha1 = ["ff761d349709f329c8ac4bd0023fdce21861e8a1"]  # Europe, no Extended
-french = "Cette ROM est Dragon Quest IX (Europe) sans DQ9 Extended. Transformez-la d'abord en ROM DQ9 Extended v1.0.2 avec l'installateur de DQ9 Extended (damien080505.github.io/DQ9-Extended), puis sélectionnez la ROM obtenue."
-english = "This ROM is Dragon Quest IX (Europe) without DQ9 Extended. First turn it into a DQ9 Extended v1.0.2 ROM with DQ9 Extended's installer (damien080505.github.io/DQ9-Extended), then select the new ROM."
+french = "Vérifiez votre connexion Internet et réessayez, ou créez vous-même la ROM DQ9 Extended v1.0.2 avec l'installateur de DQ9 Extended (damien080505.github.io/DQ9-Extended), puis sélectionnez-la."
+english = "Check your Internet connection and try again, or make the DQ9 Extended v1.0.2 ROM yourself with DQ9 Extended's installer (damien080505.github.io/DQ9-Extended), then select it."
 
 [[game.rom_hints]]
 sha1 = [
@@ -46,8 +64,8 @@ sha1 = [
     "3e1eced54cfbafad37ea5426a7c3b32314381942",  # Extended v1.0 (Japan)
     "e87f13151b3daba91819038095e144044fc83b2a",  # Extended v1.0.1 (Japan)
 ]
-french = "Cette ROM vient d'une autre région. Ce jeu ne fonctionne qu'avec la ROM européenne de Dragon Quest IX (anglais, français, allemand, espagnol, italien) transformée en DQ9 Extended v1.0.2 avec l'installateur de DQ9 Extended (damien080505.github.io/DQ9-Extended)."
-english = "This ROM is from another region. This game runs only the European Dragon Quest IX ROM (English, French, German, Spanish, Italian) turned into DQ9 Extended v1.0.2 with DQ9 Extended's installer (damien080505.github.io/DQ9-Extended)."
+french = "Cette ROM vient d'une autre région. Ce jeu ne fonctionne qu'avec la ROM européenne de Dragon Quest IX (anglais, français, allemand, espagnol, italien), d'origine ou déjà en DQ9 Extended v1.0.2."
+english = "This ROM is from another region. This game runs only the European Dragon Quest IX ROM (English, French, German, Spanish, Italian), original or already patched to DQ9 Extended v1.0.2."
 
 [display]
 # One window led by the DS main screen (engine A's LCD). Backtick swaps the

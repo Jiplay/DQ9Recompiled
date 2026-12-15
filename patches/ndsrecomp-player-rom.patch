@@ -1,0 +1,650 @@
+diff --git a/runner/CMakeLists.txt b/runner/CMakeLists.txt
+index 2e825ea..433d2cb 100644
+--- a/runner/CMakeLists.txt
++++ b/runner/CMakeLists.txt
+@@ -831,6 +831,7 @@ cmake_language(CALL ${NDS_RUNNER_TARGET_KIND} nds_runner ${NDS_RUNNER_TARGET_TYP
+     src/player_launch.cpp
+     src/rom_folder.cpp
+     src/release_recipe.cpp
++    src/vcdiff.cpp
+     src/progress.cpp
+     src/log_file.cpp
+     src/relative_mouse_touch.cpp
+diff --git a/runner/src/frontend.h b/runner/src/frontend.h
+index 12edb83..f61a114 100644
+--- a/runner/src/frontend.h
++++ b/runner/src/frontend.h
+@@ -269,11 +269,41 @@ struct NdsRelease {
+     std::string sha1;
+ };
+ 
++// [[game.rom_hints]]: what to tell a player who selects one of these images,
++// which this build does not run (the release without the title's patch,
++// another region): `sha1` lists them, and the text is given per DS firmware
++// language (english, french, german, italian, spanish; english is the
++// fallback). Shown in place of the generic "not a ROM this build runs".
++struct NdsRomHint {
++    std::vector<std::string> sha1s;
++    std::vector<std::pair<std::string, std::string>> texts;  // language, text
++};
++
++// [[game.rom_patches]]: the image this build runs, made from one a player is
++// more likely to have (the release before a fan patch): when the player
++// selects the image `from`, the VCDIFF patch at `url` is downloaded, checked
++// against `size` and `sha256`, applied, and the result checked against `to`
++// before it is unpacked. Nothing of the patch is kept.
++struct NdsRomPatch {
++    std::string name;    // what is applied, shown meanwhile
++    std::string from;    // SHA-1 of the image it applies to
++    std::string to;      // SHA-1 of the image it makes
++    std::string url;     // https://
++    std::string sha256;  // of the patch
++    uint64_t size = 0;   // of the patch, in bytes
++};
++
+ struct NdsFrontendOptions {
+     // Optional exact cartridge identity from [game]. When present, every
+     // title-owned setting in this config is rejected for any other ROM.
+     std::string expected_rom_sha1;
+     std::vector<NdsRelease> releases;
++    std::vector<NdsRomHint> rom_hints;
++    std::vector<NdsRomPatch> rom_patches;
++    // [game.rom_prompt]: the first-launch request for a ROM, per DS firmware
++    // language, in place of the generic one (when the build takes more than
++    // one kind of image, say).
++    std::vector<std::pair<std::string, std::string>> rom_prompt;
+     // Display name from [game].name (runtime settings menu title).
+     std::string game_name;
+     // Window icon, 256x256 RGBA8 (empty = the platform default). Taken from
+diff --git a/runner/src/frontend_config.cpp b/runner/src/frontend_config.cpp
+index 4551e1c..10e23aa 100644
+--- a/runner/src/frontend_config.cpp
++++ b/runner/src/frontend_config.cpp
+@@ -897,6 +897,19 @@ bool nds_update_settings_file(const std::string& path,
+     return true;
+ }
+ 
++// A text given per DS firmware language ({english = "...", french = ...}),
++// as [[game.rom_hints]] and [game.rom_prompt] give theirs.
++static std::vector<std::pair<std::string, std::string>> localized_texts(
++    const toml::table& table) {
++    std::vector<std::pair<std::string, std::string>> texts;
++    for (const char* language :
++         {"english", "french", "german", "italian", "spanish"}) {
++        if (const auto text = table[language].value<std::string>())
++            texts.emplace_back(language, *text);
++    }
++    return texts;
++}
++
+ static bool apply_frontend_config(toml::table& root,
+                                   NdsFrontendOptions* options,
+                                   std::string* error) {
+@@ -942,6 +955,62 @@ static bool apply_frontend_config(toml::table& root,
+                     {*id, (*release)["name"].value_or(*id), *sha1});
+             }
+         }
++        if (const toml::array* hints = (*game)["rom_hints"].as_array()) {
++            options->rom_hints.clear();
++            for (const toml::node& node : *hints) {
++                const toml::table* hint = node.as_table();
++                const toml::array* sha1s =
++                    hint ? (*hint)["sha1"].as_array() : nullptr;
++                NdsRomHint parsed;
++                if (sha1s) {
++                    for (const toml::node& sha1 : *sha1s) {
++                        const auto value = sha1.value<std::string>();
++                        if (!value || value->size() != 40u) {
++                            parsed.sha1s.clear();
++                            break;
++                        }
++                        parsed.sha1s.push_back(*value);
++                    }
++                }
++                if (hint) parsed.texts = localized_texts(*hint);
++                if (parsed.sha1s.empty() || parsed.texts.empty()) {
++                    if (error)
++                        *error = "every game.rom_hints entry needs a sha1 "
++                                 "list of 40-digit hashes and a text in at "
++                                 "least one language (english, french, "
++                                 "german, italian, spanish)";
++                    return false;
++                }
++                options->rom_hints.push_back(std::move(parsed));
++            }
++        }
++        if (const toml::array* patches = (*game)["rom_patches"].as_array()) {
++            options->rom_patches.clear();
++            for (const toml::node& node : *patches) {
++                const toml::table* patch = node.as_table();
++                NdsRomPatch parsed;
++                if (patch) {
++                    parsed.from = (*patch)["from"].value_or(std::string());
++                    parsed.to = (*patch)["to"].value_or(std::string());
++                    parsed.url = (*patch)["url"].value_or(std::string());
++                    parsed.sha256 = (*patch)["sha256"].value_or(std::string());
++                    parsed.size = (*patch)["size"].value_or(uint64_t{0});
++                    parsed.name = (*patch)["name"].value_or(std::string("patch"));
++                }
++                if (parsed.from.size() != 40u || parsed.to.size() != 40u ||
++                    parsed.sha256.size() != 64u || parsed.size == 0 ||
++                    parsed.url.rfind("https://", 0) != 0) {
++                    if (error)
++                        *error = "every game.rom_patches entry needs from and "
++                                 "to (40-digit SHA-1s), an https:// url, its "
++                                 "sha256 (64 digits) and its size";
++                    return false;
++                }
++                options->rom_patches.push_back(std::move(parsed));
++            }
++        }
++        if (const toml::table* prompt = (*game)["rom_prompt"].as_table())
++            options->rom_prompt = localized_texts(*prompt);
+     }
+ 
+     if (const toml::table* system = root["system"].as_table()) {
+diff --git a/runner/src/player_launch.cpp b/runner/src/player_launch.cpp
+index b5e06b1..5f1236f 100644
+--- a/runner/src/player_launch.cpp
++++ b/runner/src/player_launch.cpp
+@@ -14,6 +14,8 @@
+ #include <utility>
+ #include <vector>
+ 
++#include <picosha2.h>
++
+ #if defined(_WIN32)
+ #ifndef WIN32_LEAN_AND_MEAN
+ #define WIN32_LEAN_AND_MEAN
+@@ -35,6 +37,8 @@
+ #include "sha1.h"
+ #include "rom_folder.h"
+ #include "release_recipe.h"
++#include "update/http.h"
++#include "vcdiff.h"
+ #include "progress.h"
+ #include "rom_title.h"
+ 
+@@ -188,7 +192,7 @@ enum class Text {
+     AskRom, NoRomSelected, ChooseRom, Quit, PickRomTitle, ErrorTitle,
+     FileUnreadable, SelectedFile, NotThisRom, NotThisFolder, NoPicker,
+     CannotUnpack, CannotConvert, PickBiosTitle, PutBios, BiosMissing, And,
+-    SupportedReleases, Preparing, Count
++    SupportedReleases, Preparing, PatchingRom, CannotPatch, Count
+ };
+ 
+ const char* const kTexts[][static_cast<int>(Text::Count)] = {
+@@ -215,6 +219,8 @@ const char* const kTexts[][static_cast<int>(Text::Count)] = {
+         "and",
+         "Supported releases: {releases}.",
+         "Preparing the game files",
++        "Applying {name}",
++        "Cannot apply {name}: {error}",
+     },
+     {   // French
+         "Pour jouer, sélectionnez votre propre ROM de {game} (un fichier "
+@@ -240,6 +246,8 @@ const char* const kTexts[][static_cast<int>(Text::Count)] = {
+         "et",
+         "Versions prises en charge : {releases}.",
+         "Préparation des fichiers du jeu",
++        "Application de {name}",
++        "Impossible d'appliquer {name} : {error}",
+     },
+     {   // German
+         "Wähle zum Spielen auf dem nächsten Bildschirm dein eigenes ROM von "
+@@ -265,6 +273,8 @@ const char* const kTexts[][static_cast<int>(Text::Count)] = {
+         "und",
+         "Unterstützte Versionen: {releases}.",
+         "Spieldateien werden vorbereitet",
++        "{name} wird angewendet",
++        "{name} kann nicht angewendet werden: {error}",
+     },
+     {   // Italian
+         "Per giocare, seleziona la tua ROM di {game} (un file .nds) nella "
+@@ -289,6 +299,8 @@ const char* const kTexts[][static_cast<int>(Text::Count)] = {
+         "e",
+         "Versioni supportate: {releases}.",
+         "Preparazione dei file di gioco",
++        "Applicazione di {name}",
++        "Impossibile applicare {name}: {error}",
+     },
+     {   // Spanish
+         "Para jugar, selecciona tu propia ROM de {game} (un archivo .nds) en "
+@@ -313,6 +325,8 @@ const char* const kTexts[][static_cast<int>(Text::Count)] = {
+         "y",
+         "Versiones compatibles: {releases}.",
+         "Preparando los archivos del juego",
++        "Aplicando {name}",
++        "No se puede aplicar {name}: {error}",
+     },
+ };
+ 
+@@ -341,6 +355,20 @@ std::string tr(Text text,
+     return out;
+ }
+ 
++// A text the title's config gives per language: the player's, else English,
++// else the first one given; empty when there is none.
++std::string localized(
++    const std::vector<std::pair<std::string, std::string>>& texts) {
++    const char* language = locale_language();
++    const std::string* english = nullptr;
++    for (const auto& [name, text] : texts) {
++        if (language && name == language) return text;
++        if (name == "english") english = &text;
++    }
++    if (english) return *english;
++    return texts.empty() ? std::string() : texts.front().second;
++}
++
+ bool write_default_settings(const fs::path& path,
+                             const NdsFrontendOptions& options) {
+     std::ofstream out(path);
+@@ -607,7 +635,8 @@ bool ask_to_pick_rom(const NdsFrontendOptions& options, bool again) {
+     const std::string name = nds_game_display_name(options);
+     const std::string message =
+         (again ? tr(Text::NoRomSelected) + "\n\n" : std::string()) +
+-        tr(Text::AskRom, {{"game", name}});
++        (options.rom_prompt.empty() ? tr(Text::AskRom, {{"game", name}})
++                                    : localized(options.rom_prompt));
+     const std::string choose = tr(Text::ChooseRom), quit = tr(Text::Quit);
+ #if defined(_WIN32)
+     const int choice =
+@@ -923,6 +952,88 @@ bool remember(const fs::path& settings, const char* key,
+     return false;
+ }
+ 
++// The [[game.rom_hints]] text for `rom`, in the player's language (else
++// English, else the first one given); empty when no hint names its SHA-1.
++std::string rom_hint(const NdsFrontendOptions& options,
++                     const std::vector<uint8_t>& rom) {
++    if (options.rom_hints.empty()) return {};
++    const std::string sha1 = gba::sha1(rom.data(), rom.size()).hex();
++    for (const NdsRomHint& hint : options.rom_hints) {
++        for (const std::string& candidate : hint.sha1s)
++            if (candidate == sha1) return localized(hint.texts);
++    }
++    return {};
++}
++
++// [[game.rom_patches]]: `patch` applied to `rom`, in *out. The patch is
++// downloaded next to the data directory's files and removed afterwards.
++// False with *error set on any failure; reports progress for
++// run_with_progress.
++bool apply_rom_patch(const NdsRomPatch& patch, const std::vector<uint8_t>& rom,
++                     const fs::path& work, std::vector<uint8_t>* out,
++                     std::string* error) {
++    std::fprintf(stderr, "[player] applying %s: downloading %s\n",
++                 patch.name.c_str(), patch.url.c_str());
++    nds_progress_stage(0.0, 0.7);
++    const auto progress = [](uint64_t done, uint64_t total) {
++        if (total) nds_progress_step(size_t(done), size_t(total));
++    };
++    std::error_code ec;
++    const bool downloaded =
++        nds::net::HttpDownloadToFile(patch.url, work, progress, *error);
++    std::vector<uint8_t> diff;
++    const bool read = downloaded && read_bytes(work, &diff);
++    fs::remove(work, ec);
++    if (!downloaded) return false;
++    if (!read) {
++        *error = "the downloaded patch could not be read";
++        return false;
++    }
++    std::string digest;
++    picosha2::hash256_hex_string(diff.begin(), diff.end(), digest);
++    if (diff.size() != patch.size || digest != patch.sha256) {
++        *error = "the downloaded patch is not the expected one (SHA-256 " +
++                 digest + ")";
++        return false;
++    }
++    nds_progress_stage(0.7, 1.0);
++    if (!nds_vcdiff_decode(rom, diff, out, error,
++                           [](size_t done, size_t total) {
++                               nds_progress_step(done, total);
++                           }))
++        return false;
++    if (gba::sha1(out->data(), out->size()).hex() != patch.to) {
++        *error = "the patched ROM is not the expected one";
++        return false;
++    }
++    std::fprintf(stderr, "[player] applied %s\n", patch.name.c_str());
++    return true;
++}
++
++#if defined(__APPLE__) && defined(NDS_HAVE_SDL3)
++// A ROM the app was opened with (dropped on its icon in the Dock or the
++// Finder, or Open With): macOS hands it over as an Apple event, which SDL
++// turns into SDL_EVENT_DROP_FILE once the app pumps its events. Empty when
++// none arrives in the first half second.
++std::string launch_document() {
++    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return {};
++    std::string path;
++    const Uint64 until = SDL_GetTicks() + 500;
++    while (path.empty() && SDL_GetTicks() < until) {
++        SDL_PumpEvents();
++        SDL_Event event;
++        while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_DROP_FILE,
++                              SDL_EVENT_DROP_FILE) == 1) {
++            if (path.empty() && event.drop.data) path = event.drop.data;
++        }
++        if (path.empty()) SDL_Delay(10);
++    }
++    if (!path.empty())
++        std::fprintf(stderr, "[player] opened with %s\n", path.c_str());
++    return path;
++}
++#endif
++
+ // The ROM is kept unpacked, one folder per release, in <data>/assets
+ // (rom_folder.h); paths.rom names the folder in use. A picked .nds is
+ // unpacked there and can then be moved or deleted. A folder can also be
+@@ -978,6 +1089,9 @@ bool resolve_rom(const fs::path& root, const fs::path& settings,
+         }
+     }
+     std::string candidate = argument ? argument : "";
++#if defined(__APPLE__) && defined(NDS_HAVE_SDL3)
++    if (candidate.empty()) candidate = launch_document();
++#endif
+ #if defined(NDS_HAVE_SDL3)
+     bool asked_before = false;
+ #endif
+@@ -1041,6 +1155,38 @@ bool resolve_rom(const fs::path& root, const fs::path& settings,
+             fs::remove(path, ec);
+         }
+         untrim(&bytes);
++        bool patch_failed = false;
++        if (read && !options.rom_patches.empty()) {
++            const std::string sha1 = gba::sha1(bytes.data(), bytes.size()).hex();
++            for (const NdsRomPatch& patch : options.rom_patches) {
++                if (patch.from != sha1) continue;
++                std::vector<uint8_t> patched;
++                std::string error;
++                const fs::path work = root / (options.app_name + ".patch.tmp");
++                const bool ok = run_with_progress(
++                    tr(Text::PatchingRom, {{"name", patch.name}}), [&] {
++                        return apply_rom_patch(patch, bytes, work, &patched,
++                                               &error);
++                    });
++                if (ok) {
++                    bytes = std::move(patched);
++                } else {
++                    std::string message = tr(
++                        Text::CannotPatch,
++                        {{"name", patch.name}, {"error", error}});
++                    const std::string hint = rom_hint(options, bytes);
++                    if (!hint.empty()) message += "\n\n" + hint;
++                    nds_player_error(message);
++                    patch_failed = true;
++                }
++                break;
++            }
++        }
++        if (patch_failed) {
++            if (argument) return false;
++            candidate.clear();
++            continue;
++        }
+         if (read) {
+             const Install install = install_rom(library, options, bytes, rom);
+             if (install == Install::Failed) return false;
+@@ -1055,7 +1201,14 @@ bool resolve_rom(const fs::path& root, const fs::path& settings,
+             candidate.clear();
+             continue;
+         }
+-        std::string message = tr(
++        std::string message = rom_hint(options, bytes);
++        if (!message.empty()) {
++            nds_player_error(message);
++            if (argument) return false;
++            candidate.clear();
++            continue;
++        }
++        message = tr(
+             Text::NotThisRom,
+             {{"file", imported ? tr(Text::SelectedFile)
+                                : path.filename().string()},
+diff --git a/runner/src/vcdiff.cpp b/runner/src/vcdiff.cpp
+new file mode 100644
+index 0000000..8de4cb7
+--- /dev/null
++++ b/runner/src/vcdiff.cpp
+@@ -0,0 +1,212 @@
++#include "vcdiff.h"
++
++#include <array>
++#include <cstring>
++
++namespace {
++
++// One half of a code table entry. type: 0 NOOP, 1 ADD, 2 RUN, 3 COPY.
++struct Op {
++    uint8_t type = 0, size = 0, mode = 0;
++};
++struct Code {
++    Op first, second;
++};
++
++// RFC 3284 section 5.6: the default code table.
++std::array<Code, 256> default_table() {
++    std::array<Code, 256> t{};
++    size_t i = 0;
++    t[i++] = {{2, 0, 0}, {}};
++    for (int size = 0; size < 18; ++size)
++        t[i++] = {{1, uint8_t(size), 0}, {}};
++    for (int mode = 0; mode < 9; ++mode) {
++        t[i++] = {{3, 0, uint8_t(mode)}, {}};
++        for (int size = 4; size < 19; ++size)
++            t[i++] = {{3, uint8_t(size), uint8_t(mode)}, {}};
++    }
++    for (int mode = 0; mode < 6; ++mode)
++        for (int add = 1; add < 5; ++add)
++            for (int copy = 4; copy < 7; ++copy)
++                t[i++] = {{1, uint8_t(add), 0},
++                          {3, uint8_t(copy), uint8_t(mode)}};
++    for (int mode = 6; mode < 9; ++mode)
++        for (int add = 1; add < 5; ++add)
++            t[i++] = {{1, uint8_t(add), 0}, {3, 4, uint8_t(mode)}};
++    for (int mode = 0; mode < 9; ++mode)
++        t[i++] = {{3, 4, uint8_t(mode)}, {1, 1, 0}};
++    return t;
++}
++
++// A bounded reader over one section of the patch.
++struct Reader {
++    const uint8_t* data;
++    size_t size;
++    size_t pos = 0;
++
++    bool byte(uint8_t* out) {
++        if (pos >= size) return false;
++        *out = data[pos++];
++        return true;
++    }
++    // VCDIFF's base-128 integer, most significant group first.
++    bool varint(uint64_t* out) {
++        uint64_t value = 0;
++        for (int n = 0; n < 10; ++n) {
++            uint8_t b;
++            if (!byte(&b)) return false;
++            value = (value << 7) | (b & 0x7F);
++            if (!(b & 0x80)) {
++                *out = value;
++                return true;
++            }
++        }
++        return false;
++    }
++    bool skip(uint64_t n) {
++        if (n > size - pos) return false;
++        pos += size_t(n);
++        return true;
++    }
++};
++
++bool fail(std::string* error, const char* message) {
++    if (error) *error = std::string("VCDIFF: ") + message;
++    return false;
++}
++
++}  // namespace
++
++bool nds_vcdiff_decode(const std::vector<uint8_t>& source,
++                       const std::vector<uint8_t>& patch,
++                       std::vector<uint8_t>* target, std::string* error,
++                       const std::function<void(size_t, size_t)>& progress) {
++    static const std::array<Code, 256> table = default_table();
++    target->clear();
++    Reader in{patch.data(), patch.size()};
++    uint8_t magic[4];
++    for (uint8_t& b : magic)
++        if (!in.byte(&b)) return fail(error, "not a VCDIFF patch");
++    if (magic[0] != 0xD6 || magic[1] != 0xC3 || magic[2] != 0xC4)
++        return fail(error, "not a VCDIFF patch");
++    uint8_t header;
++    if (!in.byte(&header)) return fail(error, "truncated header");
++    if (header & 1) return fail(error, "secondary compression is not supported");
++    if (header & 2) return fail(error, "custom code tables are not supported");
++    if (header & 4) {
++        uint64_t length;
++        if (!in.varint(&length) || !in.skip(length))
++            return fail(error, "truncated application header");
++    }
++
++    while (in.pos < in.size) {
++        uint8_t indicator;
++        in.byte(&indicator);
++        // The window's segment: from the source (bit 0) or from the target
++        // decoded so far (bit 1).
++        const uint8_t* segment = nullptr;
++        uint64_t segment_size = 0;
++        if (indicator & 3) {
++            uint64_t position;
++            if (!in.varint(&segment_size) || !in.varint(&position))
++                return fail(error, "truncated window");
++            const size_t limit = (indicator & 1) ? source.size() : target->size();
++            if (position > limit || segment_size > limit - position)
++                return fail(error, "a window reaches past its source");
++            segment = ((indicator & 1) ? source.data() : target->data()) + position;
++        }
++        uint64_t delta_length, target_length, data_length, inst_length, addr_length;
++        uint8_t delta_indicator;
++        if (!in.varint(&delta_length) || !in.varint(&target_length) ||
++            !in.byte(&delta_indicator) || !in.varint(&data_length) ||
++            !in.varint(&inst_length) || !in.varint(&addr_length))
++            return fail(error, "truncated window");
++        if (delta_indicator != 0)
++            return fail(error, "compressed sections are not supported");
++        if ((indicator & 4) && !in.skip(4))  // Adler-32 of the window
++            return fail(error, "truncated window");
++        const size_t data_at = in.pos;
++        if (!in.skip(data_length)) return fail(error, "truncated data section");
++        const size_t inst_at = in.pos;
++        if (!in.skip(inst_length)) return fail(error, "truncated instructions");
++        const size_t addr_at = in.pos;
++        if (!in.skip(addr_length)) return fail(error, "truncated addresses");
++        Reader data{patch.data() + data_at, size_t(data_length)};
++        Reader inst{patch.data() + inst_at, size_t(inst_length)};
++        Reader addr{patch.data() + addr_at, size_t(addr_length)};
++
++        // The segment is copied first: a COPY addresses the segment and
++        // then this window's own output, one address space, and the
++        // segment may be the target itself, which this window appends to.
++        std::vector<uint8_t> window(segment, segment + segment_size);
++        window.reserve(size_t(segment_size + target_length));
++        uint64_t near[4] = {};
++        int next_near = 0;
++        uint64_t same[256 * 3] = {};
++
++        while (inst.pos < inst.size) {
++            uint8_t code;
++            inst.byte(&code);
++            for (const Op& op : {table[code].first, table[code].second}) {
++                if (op.type == 0) continue;
++                uint64_t size = op.size;
++                if (size == 0 && !inst.varint(&size))
++                    return fail(error, "truncated instruction");
++                if (size > target_length)
++                    return fail(error, "an instruction outgrows its window");
++                if (op.type == 1) {  // ADD
++                    if (size > data.size - data.pos)
++                        return fail(error, "ADD past the data section");
++                    window.insert(window.end(), data.data + data.pos,
++                                  data.data + data.pos + size);
++                    data.pos += size_t(size);
++                } else if (op.type == 2) {  // RUN
++                    uint8_t b;
++                    if (!data.byte(&b)) return fail(error, "RUN past the data section");
++                    window.insert(window.end(), size_t(size), b);
++                } else {  // COPY
++                    const uint64_t here = window.size();
++                    uint64_t address, value;
++                    if (op.mode == 0) {
++                        if (!addr.varint(&address)) return fail(error, "truncated address");
++                    } else if (op.mode == 1) {
++                        if (!addr.varint(&value) || value > here)
++                            return fail(error, "bad address");
++                        address = here - value;
++                    } else if (op.mode < 6) {
++                        if (!addr.varint(&value)) return fail(error, "truncated address");
++                        address = near[op.mode - 2] + value;
++                    } else {
++                        uint8_t b;
++                        if (!addr.byte(&b)) return fail(error, "truncated address");
++                        address = same[(op.mode - 6) * 256 + b];
++                    }
++                    near[next_near] = address;
++                    next_near = (next_near + 1) % 4;
++                    same[address % (256 * 3)] = address;
++                    if (address >= here) return fail(error, "COPY from ahead of itself");
++                    if (here - segment_size + size > target_length)
++                        return fail(error, "a window outgrows its length");
++                    // Within the reserved capacity, so no reallocation.
++                    window.resize(size_t(here + size));
++                    if (address + size <= here) {
++                        std::memcpy(&window[size_t(here)], &window[size_t(address)],
++                                    size_t(size));
++                    } else {
++                        // Overlaps its own output: byte by byte, in order.
++                        for (uint64_t k = 0; k < size; ++k)
++                            window[size_t(here + k)] = window[size_t(address + k)];
++                    }
++                }
++                if (window.size() - segment_size > target_length)
++                    return fail(error, "a window outgrows its length");
++            }
++        }
++        if (window.size() - segment_size != target_length)
++            return fail(error, "a window is shorter than its length");
++        target->insert(target->end(), window.begin() + ptrdiff_t(segment_size),
++                       window.end());
++        if (progress) progress(in.pos, in.size);
++    }
++    return true;
++}
+diff --git a/runner/src/vcdiff.h b/runner/src/vcdiff.h
+new file mode 100644
+index 0000000..7adea50
+--- /dev/null
++++ b/runner/src/vcdiff.h
+@@ -0,0 +1,20 @@
++#pragma once
++// A VCDIFF (RFC 3284) decoder for the patches xdelta3 writes without
++// secondary compression (`xdelta3 -S none`, or its default for patches
++// whose sections do not compress): the default code table, no application
++// header requirements, source and target windows. What [[game.rom_patches]]
++// applies to a player's ROM (player_launch.cpp).
++#include <cstddef>
++#include <cstdint>
++#include <functional>
++#include <string>
++#include <vector>
++
++// The target of `patch` applied to `source`, in *target. False with *error
++// set for anything this decoder does not read or a patch that does not fit
++// `source`. `progress` (optional) is called with the bytes of `patch` read
++// so far and its size, once per window.
++bool nds_vcdiff_decode(const std::vector<uint8_t>& source,
++                       const std::vector<uint8_t>& patch,
++                       std::vector<uint8_t>* target, std::string* error,
++                       const std::function<void(size_t, size_t)>& progress = {});
