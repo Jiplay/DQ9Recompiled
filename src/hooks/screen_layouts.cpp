@@ -53,7 +53,9 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include "title_hooks.h"
@@ -418,7 +420,9 @@ BattleHud ReadBattleHud() {
     int opened = 0;
     for (uint32_t i = 0; i < 7; ++i) {
         const uint32_t window = m + 644 + 224 * i;
-        if ((bus_read_u8(window + 197) & 1) == 0) continue;
+        // Bit 0x20: open but hidden (the skill's description while its target
+        // is chosen), the panels showing through it.
+        if ((bus_read_u8(window + 197) & 0x21) != 1) continue;
         const int w = static_cast<int16_t>(bus_read_u16(window + 168)) * 8;
         const int h = static_cast<int16_t>(bus_read_u16(window + 170)) * 8;
         const int x = static_cast<int16_t>(bus_read_u16(window + 172)) * 8;
@@ -495,6 +499,39 @@ BattleHud ReadBattleHud() {
         }
     }
     hud.valid = hud.panels > 0 || hud.windows;
+    {
+        // TEMP: dump the hud when it changes.
+        char line[1024];
+        int len = std::snprintf(line, sizeof line, "[dq9-hud]");
+        for (uint32_t i = 0; i < 4; ++i) {
+            const int index = static_cast<int8_t>(bus_read_u8(m + 108 + i));
+            if (index < 0 || index > 3) continue;
+            const uint32_t record = m + 2392 + uint32_t(index) * kRecordSize;
+            len += std::snprintf(
+                line + len, sizeof line - len, " P%d(m%d %d,%d f%02X %02X%02X%02X%02X)",
+                index, int(bus_read_u32(record + 76)),
+                int(bus_read_u32(record + 68)), int(bus_read_u32(record + 72)),
+                bus_read_u8(record + 36), bus_read_u8(record + 32),
+                bus_read_u8(record + 33), bus_read_u8(record + 34),
+                bus_read_u8(record + 35));
+        }
+        for (uint32_t i = 0; i < 7; ++i) {
+            const uint32_t window = m + 644 + 224 * i;
+            const int flags = bus_read_u8(window + 197);
+            if ((flags & 1) == 0) continue;
+            len += std::snprintf(
+                line + len, sizeof line - len, " W%u(%d,%d %dx%d f%02X)", i,
+                static_cast<int16_t>(bus_read_u16(window + 172)) * 8,
+                static_cast<int16_t>(bus_read_u16(window + 174)) * 8,
+                static_cast<int16_t>(bus_read_u16(window + 168)) * 8,
+                static_cast<int16_t>(bus_read_u16(window + 170)) * 8, flags);
+        }
+        static std::string last;
+        if (last != line) {
+            last = line;
+            std::fprintf(stderr, "%s\n", line);
+        }
+    }
     return hud;
 }
 
@@ -580,7 +617,8 @@ int CutBattleHud(const BattleHud& hud, NdsTitleInsetPiece* pieces) {
     const bool submenu = hud.across && hud.tall && hud.sub_x0 >= kMinSubmenuX;
     if (hud.across && hud.tall && !submenu) {
         // A window across the panels that is not a submenu, or covers their
-        // names too: all of it in one piece, so its windows stay whole.
+        // names too: all of it in one piece, so its windows stay whole, at
+        // the bottom in the middle as the chooser's panel.
         int top = hud.panel_y[0], bottom = hud.panel_y[0] + hud.panel_h[0];
         for (int i = 1; i < hud.panels; ++i) {
             top = std::min(top, hud.panel_y[i]);
@@ -589,78 +627,98 @@ int CutBattleHud(const BattleHud& hud, NdsTitleInsetPiece* pieces) {
         top = std::min(top, hud.win_y0);
         bottom = std::max(bottom, hud.win_y1);
         const float h = float(bottom - top);
-        add(0, float(top), 256, h, kLeft,
+        add(0, float(top), 256, h, (nds_title_wide_width() - 256 * half) / 2,
             float(nds_title_wide_height()) - h * half - kGap - raise, half);
         return n;
     }
-    // Two columns of up to two panels each, one in each bottom corner, the
+    // While someone chooses commands, the chooser's panel stands at the
+    // bottom in the middle, with the windows it opens (spells, items, the
+    // target) as they stand beside it on the DS, so the eyes stay there.
+    // The others' panels go in two columns, one in each bottom corner, the
     // party's order down the left column then the right, each column
-    // standing on the bottom edge.
-    // A submenu (spells, items) is cut out on its own, between the columns,
-    // and the panels it covered keep only what is left of it: the chooser's
-    // name and commands, the others' names and HP/MP.
+    // standing on the bottom edge; they keep only their name and HP/MP (and
+    // their right edge), what a submenu beside them leaves.
+    int chooser = -1;
+    if (hud.tall)
+        for (int i = 0; i < hud.panels && chooser < 0; ++i)
+            if (hud.panel_tall[i]) chooser = i;
+    // How much of a panel is shown: up to the submenu's windows beside it
+    // (the items' list reaches further left than its description).
     const auto panel_w = [&](int i) {
-        if (!submenu) return hud.tall ? 256 : 119 + 15;
-        // Up to the submenu's windows beside it (the items' list reaches
-        // further left than its description).
+        if (!submenu) return i == chooser ? 256 : 119 + 15;
         int cut = 256;
         for (int s = 0; s < hud.subs; ++s)
             if (hud.sub_rect[s][1] < hud.panel_y[i] + hud.panel_h[i] &&
                 hud.sub_rect[s][3] > hud.panel_y[i])
                 cut = std::min(cut, hud.sub_rect[s][0]);
-        return hud.panel_tall[i] ? cut : std::min(cut, 119);
+        return i == chooser ? cut : std::min(cut, 119);
     };
+    int others[4]{};
+    int count = 0;
+    for (int i = 0; i < hud.panels; ++i)
+        if (i != chooser) others[count++] = i;
     // The actions, with Battle stats pos. at Left or Right: all the panels in
     // one column on that side.
     const int stats = nds_title_setting_value(kBattleStatsPosId);
     const bool one_column = !submenu && !hud.tall && stats != kStatsCenter;
     const int per_column = one_column ? 4 : 2;
-    for (int column = 0; column * per_column < hud.panels; ++column) {
+    for (int column = 0; column * per_column < count; ++column) {
         const int first = column * per_column;
-        const int last = std::min(first + per_column, hud.panels);
+        const int last = std::min(first + per_column, count);
         float total = raise;
         int widest = 0;
-        for (int i = first; i < last; ++i) {
-            total += hud.panel_h[i] * half + kGap;
-            widest = std::max(widest, panel_w(i));
+        for (int k = first; k < last; ++k) {
+            total += hud.panel_h[others[k]] * half + kGap;
+            widest = std::max(widest, panel_w(others[k]));
         }
         float y = float(nds_title_wide_height()) - total;
         const bool left = one_column ? stats == kStatsLeft : column == 0;
         const float dx = left
             ? kLeft
             : float(nds_title_wide_width()) - kLeft - widest * half;
-        for (int i = first; i < last; ++i) {
+        for (int k = first; k < last; ++k) {
+            const int i = others[k];
             const float sx = float(hud.panel_x[i]);
             const float sy = float(hud.panel_y[i]);
             const float sh = float(hud.panel_h[i]);
             // Whole rows: OutsideFrames leaves only what is inside the frames.
             if (submenu) {
                 add(sx, sy, float(panel_w(i)), sh, dx, y, half);
-            } else if (hud.tall) {
-                // Choosing commands: the whole panels.
-                add(sx, sy, 256, sh, dx, y, half);
             } else {
-                // The actions: each panel's name and HP/MP, then its right
-                // edge.
+                // Each panel's name and HP/MP, then its right edge.
                 add(sx, sy, 119, sh, dx, y, half);
                 add(sx + 241, sy, 15, sh, dx + 119 * half, y, half);
             }
             y += sh * half + kGap;
         }
     }
-    if (submenu) {
-        // Window by window, as they stand together: what is between them
-        // and their bounds (the panels' edges) stays with the panels.
-        const float w = float(hud.sub_x1 - hud.sub_x0);
-        const float h = float(hud.sub_y1 - hud.sub_y0);
-        const float x = (nds_title_wide_width() - w * half) / 2;
-        const float top = float(nds_title_wide_height()) - h * half - kGap;
-        for (int s = 0; s < hud.subs; ++s) {
-            const int* r = hud.sub_rect[s];
-            add(float(r[0]), float(r[1]), float(r[2] - r[0]),
-                float(r[3] - r[1]), x + (r[0] - hud.sub_x0) * half,
-                top + (r[1] - hud.sub_y0) * half, half);
+    if (chooser >= 0) {
+        // The chooser's panel and the submenu's windows, window by window, as
+        // they stand together: what is between them and their bounds (the
+        // other panels' edges) stays out.
+        const int px = hud.panel_x[chooser];
+        const int py = hud.panel_y[chooser];
+        const int pw = panel_w(chooser);
+        const int ph = hud.panel_h[chooser];
+        int x0 = px, y0 = py, x1 = px + pw, y1 = py + ph;
+        if (submenu) {
+            x0 = std::min(x0, hud.sub_x0);
+            y0 = std::min(y0, hud.sub_y0);
+            x1 = std::max(x1, hud.sub_x1);
+            y1 = std::max(y1, hud.sub_y1);
         }
+        const float x = (nds_title_wide_width() - (x1 - x0) * half) / 2;
+        const float top =
+            float(nds_title_wide_height()) - (y1 - y0) * half - kGap - raise;
+        add(float(px), float(py), float(pw), float(ph),
+            x + (px - x0) * half, top + (py - y0) * half, half);
+        if (submenu)
+            for (int s = 0; s < hud.subs; ++s) {
+                const int* r = hud.sub_rect[s];
+                add(float(r[0]), float(r[1]), float(r[2] - r[0]),
+                    float(r[3] - r[1]), x + (r[0] - x0) * half,
+                    top + (r[1] - y0) * half, half);
+            }
     }
     return n;
 }
