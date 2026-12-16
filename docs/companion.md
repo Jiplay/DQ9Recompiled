@@ -44,6 +44,10 @@ pairing.
   accolades and battle records, canvassed guests and a few more sections the
   game saves as they are. The party's characters, quests and treasure maps
   change only when you save.
+* In battle, twice a second (blob `battle`, removed when it ends): each
+  fighter's HP, MP, their maximums and status bits, with the monsters'
+  species and letters. The app's Characters page shows the enemies and the
+  party's statuses from it.
 * The console's MAC (blob `mac`, the one the game sends to Nintendo WFC), for
   the DQVC calendar's daily stock.
 * The day, the first time a save is loaded on it (the party on a field map

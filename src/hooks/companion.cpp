@@ -21,6 +21,14 @@
 //   saved, as do the quests and the treasure maps.
 // * Blob "mac": the console's MAC (firmware +0x36), the one the WFC login
 //   sends, for the app's DQVC calendar.
+// * Blob "battle", twice a second while a battle runs (dq9::InBattle), then
+//   cleared: every fighter on the field, from the fighter pointers at ctx + 8
+//   (ids 0-3 the party, 192 + n the monsters; 0x0200FE78's flag 0x80 at +0).
+//   A monster's species is its mon_btldata record's id (the record at
+//   fighter + 328, u16 0x8000 | id at +0). The rest is the battle stats at
+//   fighter + 312 (docs/re/battle.md): HP, MP, max HP, max MP at +0..+6, the
+//   status words +20, +24, +34, the tension +36, the letter +37 (1 = A), the
+//   Coup de Grace byte +59 and the stages +88. Layout below (BattleBlob).
 // * Goal "played" (a per_day milestone of the pack): a save loaded, that is
 //   the leader on a field map for 3 s after the title, reported with the
 //   local day number. The server keeps one event a day and asks for a
@@ -45,6 +53,7 @@
 #include <vector>
 
 #include "companion.h"
+#include "dq9_scene.h"
 #include "io.h"
 #include "title_hooks.h"
 #include "title_save.h"
@@ -230,6 +239,80 @@ void TickLive(const Clock::time_point now, bool in_game) {
     last = std::move(blob);
 }
 
+// ---- Battle ----------------------------------------------------------------
+
+// Header: u8 version (1), u8 fighters, u16 0. Then per fighter, 28 bytes:
+// u8 id, u8 letter, u16 species (0 for the party), u16 HP, MP, max HP, max MP,
+// u32 stats +20, u32 +24, u16 +34, u8 +36, u8 +59, u32 +88.
+constexpr uint8_t kBattleVersion = 1;
+constexpr size_t kFighterBytes = 28;
+constexpr uint32_t kFighterStats = 312u, kFighterRecord = 328u;
+constexpr uint16_t kFighterLive = 0x80u;
+constexpr uint32_t kFirstMonster = 192u;
+constexpr auto kBattlePeriod = std::chrono::milliseconds(500);
+
+void Put16(std::vector<uint8_t>* out, uint32_t v) {
+    out->push_back(static_cast<uint8_t>(v));
+    out->push_back(static_cast<uint8_t>(v >> 8));
+}
+void Put32(std::vector<uint8_t>* out, uint32_t v) {
+    Put16(out, v);
+    Put16(out, v >> 16);
+}
+
+// The fighters now, or false when there is no battle (or no monster yet).
+bool BattleBlob(std::vector<uint8_t>* out) {
+    if (!dq9::InBattle() || bus_read_u8(kCtx + 4u) == 6u) return false;
+    out->assign({kBattleVersion, 0, 0, 0});
+    int monsters = 0;
+    for (uint32_t id = 0; id < kEntities; ++id) {
+        if (id == 4u) id = kFirstMonster;
+        const uint32_t fighter = bus_read_u32(kCtxEntities + 4u * id);
+        if (!InMainRam(fighter, kFighterRecord + 4u) ||
+            !(bus_read_u16(fighter) & kFighterLive))
+            continue;
+        const uint32_t stats = bus_read_u32(fighter + kFighterStats);
+        if (!InMainRam(stats, 92u)) continue;
+        uint32_t species = 0;
+        if (id >= kFirstMonster) {
+            const uint32_t record = bus_read_u32(fighter + kFighterRecord);
+            if (!InMainRam(record, 2u)) continue;
+            const uint32_t word = bus_read_u16(record);
+            if (!(word & 0x8000u)) continue;
+            species = word & 0x7FFFu;
+            ++monsters;
+        }
+        out->push_back(static_cast<uint8_t>(id));
+        out->push_back(id >= kFirstMonster ? bus_read_u8(stats + 37u) : 0);
+        Put16(out, species);
+        for (uint32_t at = 0; at < 8u; at += 2u) Put16(out, bus_read_u16(stats + at));
+        Put32(out, bus_read_u32(stats + 20u));
+        Put32(out, bus_read_u32(stats + 24u));
+        Put16(out, bus_read_u16(stats + 34u));
+        out->push_back(bus_read_u8(stats + 36u));
+        out->push_back(bus_read_u8(stats + 59u));
+        Put32(out, bus_read_u32(stats + 88u));
+        ++(*out)[1];
+    }
+    return monsters > 0 && out->size() == 4u + kFighterBytes * (*out)[1];
+}
+
+void TickBattle(Clock::time_point now) {
+    static Clock::time_point next{};
+    // The server keeps the last one: a run that ended in a battle left it
+    // there, so the first tick clears it.
+    static bool shown = true;
+    if (now < next) return;
+    next = now + kBattlePeriod;
+    std::vector<uint8_t> blob;
+    if (BattleBlob(&blob)) {
+        // Equal bytes are no change to the client: a quiet round sends nothing.
+        shown = rcomp_set_blob("battle", blob.data(), blob.size()) == RCOMP_OK;
+    } else if (shown && rcomp_clear_blob("battle") == RCOMP_OK) {
+        shown = false;
+    }
+}
+
 // ---- A day played ----------------------------------------------------------
 
 // Days since 1970-01-01 in local time (the day the server files the goal under).
@@ -297,6 +380,7 @@ void Tick() {
     Sample sample;
     const bool ok = Read(&sample);
     TickLive(now, ok);
+    TickBattle(now);
     const bool agreed = ok && have_last && sample.map == last.map;
     have_last = ok;
     last = sample;
