@@ -46,6 +46,11 @@ pairing.
   change only when you save.
 * The console's MAC (blob `mac`, the one the game sends to Nintendo WFC), for
   the DQVC calendar's daily stock.
+* The day, the first time a save is loaded on it (the party on a field map
+  after the title): goal `played`, with your local day number. The server
+  keeps one per day and asks the game for a screenshot of it, that day's
+  reward; it shows on the timeline. Your other goals are read from the save
+  on the server, which asks for a screenshot of each in the same way.
 * Screenshots of the game as the window shows it, at its size there: Print
   Screen takes one, and the app can ask for one. The world goes up as a JPEG
   and everything drawn over it as a separate transparent PNG: menus and text

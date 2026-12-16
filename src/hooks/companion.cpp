@@ -21,6 +21,10 @@
 //   saved, as do the quests and the treasure maps.
 // * Blob "mac": the console's MAC (firmware +0x36), the one the WFC login
 //   sends, for the app's DQVC calendar.
+// * Goal "played" (a per_day milestone of the pack): a save loaded, that is
+//   the leader on a field map after the title, reported with the local day
+//   number. The server keeps one event a day and asks for a screenshot of
+//   it, the day's reward.
 //
 // The frontend thread reads guest memory while the game runs, so a map id is
 // only taken once two readings agree (as the presence does), and a live
@@ -35,6 +39,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -225,6 +230,44 @@ void TickLive(const Clock::time_point now, bool in_game) {
     last = std::move(blob);
 }
 
+// ---- A day played ----------------------------------------------------------
+
+// Days since 1970-01-01 in local time (the day the server files the goal under).
+int64_t LocalDay() {
+    const std::time_t now = std::time(nullptr);
+    std::tm t{};
+#ifdef _WIN32
+    if (localtime_s(&t, &now) != 0) return 0;
+#else
+    if (!localtime_r(&now, &t)) return 0;
+#endif
+    int64_t y = t.tm_year + 1900;
+    const int64_t m = t.tm_mon + 1, d = t.tm_mday;
+    y -= m <= 2;
+    const int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const int64_t yoe = y - era * 400;
+    const int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+}
+
+// Once per day and run: the first time the field follows the title.
+void TickPlayed(bool on_field) {
+    static bool from_title = true;
+    static int64_t reported = 0;
+    if (bus_read_u8(kCtx + 4u) == 6u) from_title = true;
+    if (!on_field || !from_title) return;
+    const int64_t day = LocalDay();
+    if (day > 0 && day != reported) {
+        // Refused (the client not ready): tried again on the next sample.
+        if (rcomp_set_milestone("played", 1, static_cast<int>(day)) != RCOMP_OK)
+            return;
+        reported = day;
+        std::fprintf(stderr, "[companion] played on day %lld\n",
+                     static_cast<long long>(day));
+    }
+    from_title = false;
+}
+
 void Tick() {
     {
         SaveState& s = save_state();
@@ -244,6 +287,7 @@ void Tick() {
     const bool agreed = ok && have_last && sample.map == last.map;
     have_last = ok;
     last = sample;
+    TickPlayed(agreed);
     if (!agreed) return;
     const std::string map = std::to_string(sample.map);
     const char* name = MapName(sample.map);
