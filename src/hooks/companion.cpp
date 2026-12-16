@@ -1,0 +1,259 @@
+// The companion app (the runner's companion.h; docs/companion.md): what the
+// game reports to it.
+//
+// * Blob "save": the save slot the player has, from its start (28644 bytes,
+//   so a blob offset is the save docs' "slot + x"). The app decodes it.
+//   Taken from the cartridge image when the runner loads it and each time a
+//   save is written to disk (title_save.h's observer): the slot whose bytes
+//   changed, else the first one with a good checksum.
+// * The location, about ten times a second: the map (the u16 at 0x020FB3F0,
+//   the map manager's first field) and the party leader's position and
+//   facing. The field map's step (0x02024528) reads them from the entity
+//   0x0200FDEC returns: *(ctx + 8 + 4 * u8 ctx+0x397C), ctx the main loop's
+//   context 0x020F33D8, with fx32 x, y, z at +0x44, +0x48, +0x4C and the
+//   facing at +0x54 (fx12 radians: 0x02024528 turns it into degrees with
+//   180 / pi). x and z go out in world units (fx32 / 4096), the atlas'.
+//
+// * Between saves, the save blob is kept up to date from RAM, once a second:
+//   the sections the save builder (0x020A9EC8) copies as they are (kLive),
+//   over the last saved slot, with its checksum made again. The party's
+//   characters are serialized by the builder (0x020830DC), so they stay as
+//   saved, as do the quests and the treasure maps.
+// * Blob "mac": the console's MAC (firmware +0x36), the one the WFC login
+//   sends, for the app's DQVC calendar.
+//
+// The frontend thread reads guest memory while the game runs, so a map id is
+// only taken once two readings agree (as the presence does), and a live
+// blob once two readings a second apart do.
+#if NDS_COMPANION
+
+#include <rcomp/rcomp.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "companion.h"
+#include "io.h"
+#include "title_hooks.h"
+#include "title_save.h"
+
+#include "map_names.generated.h"
+#include "save_image.h"
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+constexpr size_t kBlobSize = 28644;
+constexpr uint32_t kCtx = 0x020F33D8u;
+constexpr uint32_t kCtxEntities = kCtx + 8u;
+constexpr uint32_t kCtxLeader = kCtx + 0x397Cu;  // u8, an entity index
+constexpr uint32_t kEntities = 233u;              // 0x0200FD80's bound
+constexpr uint16_t kEntityLive = 0x0800u;
+constexpr uint32_t kEntityX = 0x44u, kEntityZ = 0x4Cu, kEntityAngle = 0x54u;
+constexpr uint32_t kMapId = 0x020FB3F0u;
+constexpr auto kSamplePeriod = std::chrono::milliseconds(100);
+constexpr auto kLivePeriod = std::chrono::seconds(1);
+constexpr uint32_t kInventory = kCtx + 10756u;  // 0x02010838
+constexpr uint32_t kStory = 0x02108844u;         // 0x0205EC44
+constexpr uint32_t kMapManager = 0x020FB3F0u;    // 0x02012FF4
+constexpr uint32_t kFirst = 136u;  // the first section's place in the slot
+
+// {slot offset, RAM address, bytes}: what 0x020A9EC8 copies unchanged.
+struct LiveSection {
+    uint32_t at, from, size;
+};
+constexpr LiveSection kLive[] = {
+    {kFirst + 7516u, kInventory, 468u},           // bag
+    {kFirst + 11016u, kInventory + 3588u, 296u},  // key items
+    {kFirst + 11312u, kInventory + 3948u, 4u},    // gold
+    {kFirst + 11316u, kInventory + 3944u, 4u},    // bank
+    {kFirst + 11320u, kInventory + 3952u, 4u},
+    {kFirst + 11324u, kInventory + 3956u, 4u},
+    {11584u, kStory, 819u},  // story flags (0x020A99E0's copy) and more
+    {13380u, kCtx + 23770u, 1u},
+    {13384u, kCtx + 23772u, 400u},   // gathering spots
+    {13784u, kCtx + 30192u, 1232u},  // bestiary
+    {15016u, kCtx + 31424u, 948u},   // alchemy
+    {15964u, kCtx + 29956u, 236u},   // accolades, battle records
+    {16200u, kMapManager + 2112u, 3480u},
+    {23176u, kCtx + 24448u, 512u},
+    {23688u, kCtx + 24960u, 512u},
+    {24200u, kCtx + 24444u, 4u},
+    {26980u, kCtx + 22172u, 124u},
+    {27132u, kCtx + 29180u, 708u},
+    {27840u, kCtx + 24172u, 272u},
+};
+
+bool InMainRam(uint32_t address, uint32_t size) {
+    return address >= 0x02000000u && address + size <= 0x02400000u;
+}
+
+const char* MapName(uint16_t id) {
+    const auto* end = std::end(dq9::kMapNames);
+    const auto* it = std::lower_bound(
+        std::begin(dq9::kMapNames), end, id,
+        [](const dq9::MapName& m, uint16_t key) { return m.id < key; });
+    return it != end && it->id == id ? it->name : nullptr;
+}
+
+// ---- Save blob ------------------------------------------------------------
+
+struct SaveState {
+    std::mutex mutex;
+    std::vector<uint8_t> image;  // the last image seen
+    std::vector<uint8_t> saved;  // the slot as last saved
+    std::vector<uint8_t> blob;   // waiting for the client
+    bool pending = false;
+};
+
+SaveState& save_state() {
+    static SaveState s;
+    return s;
+}
+
+bool SlotGood(const uint8_t* slot) {
+    using namespace dq9::save;
+    return std::memcmp(slot, kMarker, kMarkerSize) == 0 &&
+           Crc32(slot + 20, 16) == ReadU32(slot + 16) &&
+           Crc32(slot + 136, 28508) == ReadU32(slot + 132);
+}
+
+// Hands the blob to the client; kept for the next tick when it is not
+// running yet (the image is loaded before the client starts).
+void Publish(SaveState& s) {
+    if (!s.pending) return;
+    if (rcomp_set_blob("save", s.blob.data(), s.blob.size()) == RCOMP_OK)
+        s.pending = false;
+}
+
+void OnSave(const uint8_t* image, size_t size) {
+    using dq9::save::kSlot;
+    if (size < 2 * kSlot) return;
+    SaveState& s = save_state();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    int pick = -1;
+    if (s.image.size() == size)
+        for (int i = 0; i < 2 && pick < 0; ++i)
+            if (std::memcmp(image + i * kSlot, s.image.data() + i * kSlot,
+                            kBlobSize) != 0 &&
+                SlotGood(image + i * kSlot))
+                pick = i;
+    if (pick < 0)
+        for (int i = 0; i < 2 && pick < 0; ++i)
+            if (SlotGood(image + i * kSlot)) pick = i;
+    s.image.assign(image, image + size);
+    if (pick < 0) return;
+    const uint8_t* slot = image + size_t(pick) * kSlot;
+    s.saved.assign(slot, slot + kBlobSize);
+    s.blob = s.saved;
+    s.pending = true;
+    std::fprintf(stderr, "[companion] save slot %d\n", pick);
+    Publish(s);
+}
+
+// ---- Location -------------------------------------------------------------
+
+struct Sample {
+    uint16_t map = 0;
+    double x = 0, z = 0, heading = 0;
+};
+
+// The leader on the field, or false (title, loading, no field).
+bool Read(Sample* out) {
+    if (bus_read_u8(kCtx + 4u) == 6u) return false;  // boot and title
+    const uint32_t index = bus_read_u8(kCtxLeader);
+    if (index >= kEntities) return false;
+    const uint32_t entity = bus_read_u32(kCtxEntities + 4u * index);
+    if (!InMainRam(entity, 0x60u) || !(bus_read_u16(entity) & kEntityLive))
+        return false;
+    out->map = bus_read_u16(kMapId);
+    if (!out->map) return false;
+    out->x = static_cast<int32_t>(bus_read_u32(entity + kEntityX)) / 4096.0;
+    out->z = static_cast<int32_t>(bus_read_u32(entity + kEntityZ)) / 4096.0;
+    out->heading =
+        static_cast<int32_t>(bus_read_u32(entity + kEntityAngle)) / 4096.0;
+    return std::isfinite(out->x) && std::isfinite(out->z) &&
+           std::isfinite(out->heading);
+}
+
+// The last saved slot with what RAM holds now; false without a save.
+bool LiveBlob(std::vector<uint8_t>* out) {
+    {
+        SaveState& s = save_state();
+        std::lock_guard<std::mutex> lock(s.mutex);
+        if (s.saved.size() != kBlobSize) return false;
+        *out = s.saved;
+    }
+    for (const LiveSection& l : kLive)
+        for (uint32_t i = 0; i < l.size; ++i)
+            (*out)[l.at + i] = bus_read_u8(l.from + i);
+    const uint32_t crc = dq9::save::Crc32(out->data() + 136, 28508);
+    for (int i = 0; i < 4; ++i)
+        (*out)[132 + i] = static_cast<uint8_t>(crc >> (8 * i));
+    return true;
+}
+
+void TickLive(const Clock::time_point now, bool in_game) {
+    static Clock::time_point next{};
+    static std::vector<uint8_t> last;
+    if (now < next) return;
+    next = now + kLivePeriod;
+    if (const uint8_t* fw = nds_firmware_bytes())
+        rcomp_set_blob("mac", fw + 0x36, 6);
+    std::vector<uint8_t> blob;
+    if (!in_game || !LiveBlob(&blob)) {
+        last.clear();
+        return;
+    }
+    // Two readings a second apart that agree: no section was being written.
+    if (blob == last) {
+        SaveState& s = save_state();
+        std::lock_guard<std::mutex> lock(s.mutex);
+        if (s.blob != blob) {
+            s.blob = blob;
+            s.pending = true;
+        }
+    }
+    last = std::move(blob);
+}
+
+void Tick() {
+    {
+        SaveState& s = save_state();
+        std::lock_guard<std::mutex> lock(s.mutex);
+        Publish(s);
+    }
+    static Clock::time_point next{};
+    const Clock::time_point now = Clock::now();
+    if (now < next) return;
+    next = now + kSamplePeriod;
+
+    static bool have_last = false;
+    static Sample last;
+    Sample sample;
+    const bool ok = Read(&sample);
+    TickLive(now, ok);
+    const bool agreed = ok && have_last && sample.map == last.map;
+    have_last = ok;
+    last = sample;
+    if (!agreed) return;
+    const std::string map = std::to_string(sample.map);
+    const char* name = MapName(sample.map);
+    rcomp_set_location_heading(map.c_str(), sample.x, sample.z, sample.heading,
+                               name ? name : "");
+}
+
+const bool kRegistered = (nds_title_set_save_observer(OnSave),
+                          nds_companion_set_tick(Tick), true);
+
+}  // namespace
+
+#endif  // NDS_COMPANION

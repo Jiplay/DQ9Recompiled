@@ -88,6 +88,13 @@ provider = "built-in"
 [discord]
 application_id = "1572233082193584198"
 
+# The companion app: progress and where you are, on a phone. Pair from
+# Options (General); nothing is sent before that. server_url is the app's
+# address (http://localhost:8799/games/dq9 for a local server).
+[companion]
+server_url = "https://companion.birabittoh.duckdns.org/games/dq9"
+game_id = "dq9"
+
 # Local wireless (DQ9's multiplayer, the Rapportal) between runners on this
 # machine and on the local network: they find each other by UDP broadcast on
 # ports 26710-26725, so Windows asks once to allow the runner through its

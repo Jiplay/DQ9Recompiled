@@ -86,6 +86,12 @@ inline bool IsNetplayAccount(const NdsTitleMenuRow& row) {
     return row.key == "netplay.account";
 }
 
+// The companion app's pairing row (the runner's companion.h), there only in
+// a build with the companion client.
+inline bool IsCompanionAccount(const NdsTitleMenuRow& row) {
+    return row.key == "companion.account";
+}
+
 inline bool Hidden(const NdsTitleMenuRow& row) {
     // Not shown: System (Resume and Quit) and, of Netplay, everything the
     // game does itself: hosting follows the Rapportal, joining is the game's
@@ -100,6 +106,7 @@ inline bool Hidden(const NdsTitleMenuRow& row) {
     // The Netplay choice is always shown (its description says whether the
     // lobby server is up); the account row only while a sign-in is wanted or
     // held, which `enabled` tells.
+    if (IsCompanionAccount(row)) return !row.enabled;
     if (row.key.rfind("netplay.", 0) == 0)
         return IsNetplayToggle(row) ? false
                                     : !IsNetplayAccount(row) || !row.enabled;
@@ -155,6 +162,7 @@ inline constexpr Placement kLayout[] = {
     {"netplay.enabled", "General"},
     {"netplay.account", "General"},  // only while a sign-in is wanted
     {"discord.activity", "General"},  // only with Discord support
+    {"companion.account", "General"},  // only with the companion client
     {"display.second_screen_size", "Display/Screen layout"},
     {"title.second_screen_over", "Display/Screen layout"},
     {"title.map_corner", "Display/Screen layout"},
@@ -206,7 +214,8 @@ inline constexpr Placement kLayout[] = {
 // The page for a row kLayout does not name.
 inline std::string PageSection(const std::string& section) {
     if (section == "Input") return "Controls";
-    if (section == "Game" || section == "Audio" || section == "Netplay")
+    if (section == "Game" || section == "Audio" || section == "Netplay" ||
+        section == "Companion")
         return "General";
     return section;
 }
@@ -294,6 +303,32 @@ inline std::string ValueText(const Model& model, const NdsTitleMenuRow& row) {
     }
 }
 
+// The companion row's label, worded in English by the runner
+// (companion.cpp refresh): each wording has its key.
+inline std::string CompanionText(const std::string& label) {
+    static const struct { const char* english; const char* key; } kTexts[] = {
+        {"Pair with the companion app", "companion_pair"},
+        {"Pairing: asking the server", "companion_asking"},
+        {"Scan the code, or press to pair here", "companion_scan"},
+        {"Pairing: see the browser", "companion_browser"},
+        {"Pairing failed: press to try again", "companion_failed"},
+        {"Press again to unpair", "companion_confirm"},
+    };
+    for (const auto& t : kTexts)
+        if (label == t.english) return Text(t.key, label);
+    const std::string head = "Unpair (";
+    if (label.size() > head.size() && label.compare(0, head.size(), head) == 0 &&
+        label.back() == ')') {
+        std::string text = Text("companion_unpair", "Unpair ({})");
+        const size_t at = text.find("{}");
+        if (at != std::string::npos)
+            text.replace(at, 2, label.substr(head.size(),
+                                             label.size() - head.size() - 1));
+        return text;
+    }
+    return label;
+}
+
 // The account row's label, which the runner words in English and changes with
 // the sign-in (netplay_menu.cpp refresh_label): each wording has its key.
 inline std::string AccountText(const std::string& label) {
@@ -322,6 +357,7 @@ inline std::string RowText(const Model& model, const Row& row) {
         return Text("cat_" + Slug(row.section), PageName(row.section));
     case Row::Kind::Item:
         if (IsNetplayAccount(row.item)) return AccountText(row.item.label);
+        if (IsCompanionAccount(row.item)) return CompanionText(row.item.label);
         if (row.item.type == NdsTitleMenuRowType::Action)
             return Text(Slug(row.item.key), row.item.label);
         return Text(Slug(row.item.key), row.item.label) + ": " +
@@ -530,7 +566,9 @@ inline bool Change(Model& model, const NdsTitleMenuRow& row, int direction) {
     }
     case NdsTitleMenuRowType::Action:
         // Chosen only: left and right do not sign in or out.
-        if (direction != 0 || !IsNetplayAccount(row)) return false;
+        if (direction != 0 ||
+            (!IsNetplayAccount(row) && !IsCompanionAccount(row)))
+            return false;
         nds_title_menu_run(row.key);
         return true;
     case NdsTitleMenuRowType::Key:

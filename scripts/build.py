@@ -25,6 +25,7 @@ RUNNER_BUILD_DIR = "build-runner"
 ROM_FILE = "dq9.nds"
 ROM_DIR = os.path.join("assets", "YDQP")
 RECOMP_NET_DIR = os.path.join("ext", "recomp-net")
+RCOMP_DIR = os.path.join("ext", "recomp-companion")
 # Other releases whose players can run this build: a recipe rebuilds the
 # Europe code from their ROM (ndsrecomp/tools/release_recipe.py) and is built
 # into the executable. The recipes are in git (recipes/<id>.recipe) with
@@ -461,6 +462,12 @@ def build_runner(args, compilers):
     if args.online:
         recomp_net = args.recomp_net or RECOMP_NET_DIR
         configure.append(f"-DNDS_RECOMP_NET_ROOT={cmake_path(recomp_net)}")
+
+    # The companion app client, from its submodule (docs/companion.md).
+    companion = os.path.exists(os.path.join(RCOMP_DIR, "client", "CMakeLists.txt"))
+    configure.append(f"-DNDS_COMPANION={'ON' if companion else 'OFF'}")
+    if companion:
+        configure.append(f"-DNDS_RCOMP_ROOT={cmake_path(os.path.abspath(RCOMP_DIR))}")
 
     if IS_WINDOWS:
         configure += [
