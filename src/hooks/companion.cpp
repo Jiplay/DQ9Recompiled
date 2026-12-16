@@ -260,6 +260,11 @@ void TickPlayed(Clock::time_point now, bool on_field) {
     static bool from_title = true;
     static int64_t reported = 0;
     static Clock::time_point field_since{};
+    // The client keeps its state on disk and sends it all again when it
+    // starts: a day still there from the last run would be news then, at the
+    // title, if the server had not heard of it. Cleared before that sync.
+    static bool cleared = false;
+    if (!cleared) cleared = rcomp_set_milestone("played", 0, 0) == RCOMP_OK;
     if (bus_read_u8(kCtx + 4u) == 6u) from_title = true;
     if (!on_field) field_since = {};
     else if (field_since == Clock::time_point{}) field_since = now;
