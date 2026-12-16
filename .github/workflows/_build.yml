@@ -350,6 +350,32 @@ jobs:
           fi
           python scripts/build.py --package "${out}"
 
+      # The Windows installer (scripts/windows-installer.iss), from the files
+      # the package step left in pkg/, next to the .zip the self-updater
+      # downloads. PowerShell, because Git Bash would rewrite iscc's /D and
+      # /O switches as paths.
+      - name: Installer (Windows)
+        if: matrix.platform == 'win-amd64'
+        shell: pwsh
+        run: |
+          if ("${{ inputs.publish_mode }}" -eq "artifact") {
+            $out = "${{ inputs.artifact_name }}-${{ matrix.platform }}-setup"
+            $version = "0.0.0"
+          } else {
+            $out = "DQ9Extended-${{ inputs.tag }}-${{ matrix.platform }}-setup"
+            $version = "${{ inputs.tag }}" -replace '^v', ''
+          }
+          $num = ($version -split '-')[0]
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DAppVersion=$version" "/DNumVersion=$num" "/DSourceDir=$PWD\pkg" "/O$PWD" "/F$out" scripts\windows-installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "SETUP_PATH=$out.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       # macOS gets a .app inside a .dmg rather than a tar.gz: the updater
       # swaps the bundle whole, which keeps its code signature valid, and a
       # disk image is what lets the user drag the app out to /Applications,
@@ -437,5 +463,8 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: release-${{ matrix.platform }}
-          path: ${{ env.ARTIFACT_PATH }}
+          # SETUP_PATH: the Windows installer; unset (a blank line) elsewhere.
+          path: |
+            ${{ env.ARTIFACT_PATH }}
+            ${{ env.SETUP_PATH }}
           if-no-files-found: error

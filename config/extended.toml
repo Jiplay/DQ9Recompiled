@@ -19,4 +19,4 @@ patch_date = "2026-12-13"
 reviewed_commit = "7b3fed7109e07f9460996c1b2824aa353aace66a"
 reviewed_date = "2026-12-14"
 # What runs: one line, shown in the README and the issue.
-status = "Plays on the recompiled build (extended-build branch, macOS): a v1.1.4 save carries over with its quests; Windows: compile-checked only"
+status = "Played on Windows and macOS (extended-build branch), multiplayer included, local and online; a v1.1.4 save carries over with its quests"

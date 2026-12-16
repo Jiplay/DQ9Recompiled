@@ -1,185 +1,125 @@
 # Jouer à DQ9 Extended sur PC et Mac
 
-DQ9 Extended est une extension de Dragon Quest IX créée par
-[damien080505](https://github.com/damien080505/DQ9-Extended). Ce projet la fait
-tourner comme un vrai jeu PC et Mac (pas un émulateur) : grand écran, 60 images
-par seconde, caméra libre, souris, manette.
+[DQ9 Extended](https://github.com/damien080505/DQ9-Extended) (de damien080505)
+en vrai jeu PC et Mac : grand écran, 60 images/s, caméra libre, manette.
 
-*English below: [Playing in English](#playing-in-english).*
+*English: [Playing in English](#playing-in-english).*
 
-## 1. Ce qu'il te faut
+## 1. Il te faut
 
-- **Ta propre cartouche de Dragon Quest IX, version européenne**, copiée en
-  fichier ROM (`.nds`). Ce projet ne fournit pas le jeu. Pour copier ta
-  cartouche, il faut une DSi ou une 3DS avec
-  [GodMode9i](https://github.com/DS-Homebrew/GodMode9i).
-- **Windows 10 ou 11 (64 bits)**, ou **un Mac sous macOS 13 ou plus récent**.
+- **Ta ROM européenne de Dragon Quest IX** (`.nds`), copiée de ta cartouche
+  (avec [GodMode9i](https://github.com/DS-Homebrew/GodMode9i) sur DSi ou 3DS).
+  Ce projet ne fournit pas le jeu. Les ROM américaine et japonaise ne
+  marchent pas.
+- **Windows 10/11 (64 bits)** ou **macOS 13+**.
 
-Seule la ROM **européenne** fonctionne pour l'instant (celle en anglais,
-français, allemand, espagnol et italien). Pas la ROM américaine ni la
-japonaise.
+## 2. Installer
 
-## 2. Télécharger le jeu
-
-Va sur la [dernière version](https://github.com/Jiplay/DQ9Recompiled/releases/latest)
-et télécharge le fichier qui correspond à ton ordinateur :
+Télécharge la [dernière version](https://github.com/Jiplay/DQ9Recompiled/releases/latest) :
 
 | Ton ordinateur | Fichier |
 | --- | --- |
-| Windows | `DQ9Extended-…-win-amd64.zip` |
-| Mac avec puce Apple (M1, M2, M3, M4…) | `DQ9Extended-…-mac-arm64.dmg` |
-| Mac avec processeur Intel | `DQ9Extended-…-mac-amd64.dmg` |
+| Windows | `DQ9Extended-…-win-amd64-setup.exe` |
+| Mac à puce Apple (M1, M2…) | `DQ9Extended-…-mac-arm64.dmg` |
+| Mac Intel | `DQ9Extended-…-mac-amd64.dmg` |
 
-Pour savoir quel Mac tu as : menu Pomme → **À propos de ce Mac**, ligne
-« Puce » (Apple) ou « Processeur » (Intel).
+- **Windows** : lance le `setup.exe`. Si « Windows a protégé votre
+  ordinateur » s'affiche : **Informations complémentaires → Exécuter quand
+  même** (le jeu n'est pas signé, c'est payant).
+- **Mac** : glisse DQ9Extended dans **Applications** et ouvre-le. Bloqué ?
+  **Réglages Système → Confidentialité et sécurité → Ouvrir quand même**.
 
 ## 3. Premier lancement
 
-### Windows
+Choisis ta ROM européenne (ou glisse-la sur l'icône du jeu). Le jeu la
+transforme lui-même en DQ9 Extended v1.0.2 (Internet requis, une seule fois)
+et s'en souvient. Une ROM déjà en Extended v1.0.2 marche aussi. Si ta ROM est
+refusée, le message dit quoi faire.
 
-1. Fais un clic droit sur le `.zip` → **Extraire tout**, puis ouvre le dossier
-   extrait (ne lance pas le jeu depuis l'intérieur du `.zip`).
-2. Double-clique sur `DQ9Extended.exe`.
-3. Si Windows affiche « Windows a protégé votre ordinateur », clique sur
-   **Informations complémentaires**, puis **Exécuter quand même**. Ce message
-   apparaît pour tout programme qui n'est pas signé par un éditeur payant.
+## 4. Jouer à plusieurs
 
-### Mac
+Comme sur DS : l'un ouvre son monde au multijoueur, l'autre le rejoint.
 
-1. Ouvre le `.dmg` et glisse **DQ9Extended** dans le dossier
-   **Applications**.
-2. Ouvre DQ9Extended depuis Applications. La première fois, macOS refuse de
-   l'ouvrir : va dans **Réglages Système → Confidentialité et sécurité**,
-   descends jusqu'au message sur DQ9Extended et clique sur
-   **Ouvrir quand même**. Ce message apparaît pour toute application qui n'est
-   pas notarisée par Apple (c'est payant).
+- **Même réseau** (à la maison) : rien à régler.
+- **À distance** : chez les deux joueurs, **Échap → Général → Netplay →
+  En ligne**. Pas d'adresse IP à échanger. Si ça ne se connecte pas :
+  **En ligne (relais)**.
 
-### Choisir ta ROM
+Il faut la même version du jeu des deux côtés. En ligne, ton monde ouvert est
+visible par tous les joueurs de DQ9 Extended.
 
-Le jeu te demande ta ROM : choisis ta ROM européenne de Dragon Quest IX, telle
-que tu l'as copiée de ta cartouche. Le jeu la transforme lui-même en
-DQ9 Extended v1.0.2 : il télécharge le patch officiel de DQ9 Extended, le
-vérifie et l'applique (il faut une connexion Internet, une seule fois). Ta ROM
-d'origine n'est pas modifiée.
+## 5. Sauvegardes
 
-Sur Mac, tu peux aussi glisser ta ROM sur l'icône de DQ9Extended (dans le
-Dock ou le Finder) la première fois.
+Le jeu sauvegarde comme sur DS (à l'église), ici :
 
-Le jeu prépare ensuite ses fichiers (quelques secondes) et s'en souvient : tu
-n'auras plus à choisir ta ROM, et tu peux déplacer ou supprimer le `.nds`.
+- Windows : `Documents\DQ9Extended\saves\DQ9Extended.sav`
+- Mac : `~/Library/Application Support/DQ9Extended/saves/DQ9Extended.sav`
+  (Finder → **Aller → Aller au dossier…**)
 
-Tu as déjà une ROM DQ9 Extended v1.0.2 (faite avec
-[l'installateur de DQ9 Extended](https://damien080505.github.io/DQ9-Extended/)) ?
-Choisis-la directement, ça marche aussi. Si le jeu te dit que ta ROM n'est
-pas la bonne, son message explique quoi faire (ancienne version d'Extended,
-autre région, pas de connexion).
+**Reprendre une partie** (émulateur, DQ9Recompiled…) : jeu fermé, copie ton
+`.sav` dans `saves` sous le nom `DQ9Extended.sav`. Fais des copies de secours.
 
-## 4. Tes sauvegardes
-
-Le jeu sauvegarde comme sur DS (à l'église). Tes sauvegardes sont ici :
-
-| | Dossier |
-| --- | --- |
-| Windows | `Documents\DQ9Extended\saves\DQ9Extended.sav` |
-| Mac | `~/Library/Application Support/DQ9Extended/saves/DQ9Extended.sav` |
-
-Sur Mac, pour ouvrir ce dossier : dans le Finder, menu **Aller → Aller au
-dossier…**, puis colle `~/Library/Application Support/DQ9Extended`.
-
-**Reprendre une partie existante** (émulateur, linker, DQ9Recompiled) : ferme
-le jeu, copie ton fichier `.sav` dans le dossier `saves`, renomme-le
-`DQ9Extended.sav` (en remplaçant celui qui s'y trouve), puis relance le jeu.
-
-**Fais des copies de secours** de ce dossier de temps en temps : c'est une
-première version.
-
-## 5. Commandes
+## 6. Commandes
 
 | DS | Clavier | Manette |
 | --- | --- | --- |
-| Croix directionnelle | Flèches | Croix ou stick gauche |
-| A (valider) | Z | Bouton de droite |
-| B (annuler, texte instantané) | X | Bouton du bas |
-| X (menu) | S | Bouton du haut |
-| Y | A | Bouton de gauche |
-| L / R (tourner la caméra) | Q / W | Gâchettes L / R |
-| Start | Entrée | Start |
-| Select | Retour arrière | Select / Back |
+| Croix | Flèches | Croix ou stick gauche |
+| A / B | Z / X | Droite / Bas |
+| X / Y | S / A | Haut / Gauche |
+| L / R (caméra) | Q / W | L / R |
+| Start / Select | Entrée / Retour arrière | Start / Select |
 
-- **Souris** : l'écran du bas est l'écran tactile ; un clic choisit dans les
-  menus, la molette zoome.
-- **Plein écran** : Alt+Entrée. **Avance rapide** : maintenir Tab.
-- **Sauvegardes rapides** : F1 à F12 chargent, Maj+F1 à F12 sauvegardent.
-- **Options** (affichage, 60 images/s, langue, touches…) : directement dans
-  les menus du jeu.
+Souris : l'écran du bas est tactile, la molette zoome. Alt+Entrée : plein
+écran. Tab : avance rapide. Échap : options. F1–F12 : charger un état,
+Maj+F1–F12 : le sauver.
 
-## 6. Mises à jour
+## 7. Mises à jour et problèmes
 
-Au démarrage, le jeu vérifie s'il existe une nouvelle version et te la propose
-sur l'écran titre. Quand DQ9 Extended sort une nouvelle version, ce jeu est mis
-à jour pour elle.
+Le jeu propose les mises à jour au démarrage.
 
-## 7. Un problème ?
-
-Ouvre un ticket sur
-[github.com/Jiplay/DQ9Recompiled/issues](https://github.com/Jiplay/DQ9Recompiled/issues)
-(un compte GitHub gratuit suffit). Dis ce que tu faisais et joins le dernier
-fichier du dossier `logs` :
-
-- Windows : le dossier `logs` à côté de `DQ9Extended.exe` ;
-- Mac : `~/Library/Application Support/DQ9Extended/logs`.
-
-Pour un problème dans le contenu d'Extended lui-même (quête, objet, texte),
-vois [le projet DQ9 Extended](https://github.com/damien080505/DQ9-Extended).
+Un problème ? Ouvre un
+[ticket](https://github.com/Jiplay/DQ9Recompiled/issues) avec le dernier
+fichier de `logs` (Windows : `%LOCALAPPDATA%\Programs\DQ9Extended\logs` ;
+Mac : `~/Library/Application Support/DQ9Extended/logs`). Pour le contenu
+d'Extended (quête, objet, texte) : [DQ9 Extended](https://github.com/damien080505/DQ9-Extended).
 
 ## Crédits
 
-- **DQ9 Extended** : [damien080505](https://github.com/damien080505/DQ9-Extended),
-  avec son accord pour ce projet.
-- **DQ9Recompiled** : [birabittoh](https://github.com/birabittoh/DQ9Recompiled),
-  sur lequel ce projet est construit.
-- [ndsrecomp](https://github.com/mstan/ndsrecomp),
-  [melonDS](https://melonds.kuribo64.net/),
-  [dqix-decomp](https://github.com/dqix/dqix-decomp).
-
-Projet de fans, non officiel, sans lien avec Square Enix ni Nintendo. Il ne
-contient pas le jeu : il faut posséder la cartouche.
+[DQ9 Extended](https://github.com/damien080505/DQ9-Extended) (damien080505,
+avec son accord), [DQ9Recompiled](https://github.com/birabittoh/DQ9Recompiled)
+(birabittoh), [ndsrecomp](https://github.com/mstan/ndsrecomp),
+[melonDS](https://melonds.kuribo64.net/),
+[dqix-decomp](https://github.com/dqix/dqix-decomp). Projet de fans, non
+officiel, sans lien avec Square Enix ni Nintendo. Il faut posséder la
+cartouche.
 
 ---
 
 ## Playing in English
 
-DQ9 Extended is an expansion of Dragon Quest IX by
-[damien080505](https://github.com/damien080505/DQ9-Extended). This project runs
-it as a native PC and Mac game.
-
-1. **You need** your own **European** Dragon Quest IX cartridge, dumped to a
-   `.nds` file (for example with
-   [GodMode9i](https://github.com/DS-Homebrew/GodMode9i) on a DSi or 3DS), and
-   Windows 10/11 (64-bit) or macOS 13 or later. The US and Japanese ROMs do
-   not work yet.
-2. **Download** the game from the
+1. **You need** your own **European** Dragon Quest IX ROM (`.nds`, dumped from
+   your cartridge, e.g. with
+   [GodMode9i](https://github.com/DS-Homebrew/GodMode9i)) and Windows 10/11
+   (64-bit) or macOS 13+. US and Japanese ROMs don't work.
+2. **Install** from the
    [latest release](https://github.com/Jiplay/DQ9Recompiled/releases/latest):
-   `win-amd64.zip` for Windows, `mac-arm64.dmg` for Apple-chip Macs,
-   `mac-amd64.dmg` for Intel Macs.
-3. **First launch.** Windows: extract the zip, run `DQ9Extended.exe`; on
-   "Windows protected your PC" click **More info → Run anyway**. Mac: drag
-   the app to Applications and open it; when macOS blocks it, go to **System
-   Settings → Privacy & Security** and click **Open Anyway**. Then select
-   your European ROM as dumped from the cartridge (on a Mac you can also drop
-   it on the app's icon): the game downloads DQ9 Extended's official patch,
-   checks it and applies it itself (once; this needs an Internet
-   connection), then remembers the ROM. A ROM already patched to DQ9
-   Extended v1.0.2 works too.
-4. **Saves** are in `Documents\DQ9Extended\saves` (Windows) or
-   `~/Library/Application Support/DQ9Extended/saves` (Mac). To continue an
-   existing game, close the game and put your `.sav` there as
-   `DQ9Extended.sav`. Back the folder up now and then.
-5. **Problems**: open an issue at
-   [github.com/Jiplay/DQ9Recompiled/issues](https://github.com/Jiplay/DQ9Recompiled/issues)
-   with the newest file from `logs` (next to the `.exe` on Windows,
+   `win-amd64-setup.exe` (Windows; on "Windows protected your PC": **More
+   info → Run anyway**), `mac-arm64.dmg` (Apple-chip Mac) or `mac-amd64.dmg`
+   (Intel Mac). On a Mac, drag the app to Applications; if it's blocked:
+   **System Settings → Privacy & Security → Open Anyway**.
+3. **First launch**: pick your European ROM (or drop it on the icon). The game
+   turns it into DQ9 Extended v1.0.2 itself (Internet needed, once).
+4. **Multiplayer**: on the same network, nothing to set up. Remote: both
+   players set **Esc → General → Netplay → Online** (or **Online (relay)** if
+   it won't connect), then one opens the Rapportal and the other joins from
+   the Stornway inn. No IP to share; same game version on both sides. While
+   your world is open online, every DQ9 Extended player can see it.
+5. **Saves**: `Documents\DQ9Extended\saves` (Windows),
+   `~/Library/Application Support/DQ9Extended/saves` (Mac). Back them up.
+6. **Problems**: open an
+   [issue](https://github.com/Jiplay/DQ9Recompiled/issues) with the newest
+   file from `logs` (`%LOCALAPPDATA%\Programs\DQ9Extended\logs` on Windows,
    `~/Library/Application Support/DQ9Extended/logs` on Mac).
 
-The game checks for updates at startup and offers them on the title screen.
-Fan project, not affiliated with Square Enix or Nintendo; it does not contain
-the game.
+Fan project, not affiliated with Square Enix or Nintendo. You need to own the
+cartridge.
