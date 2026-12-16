@@ -53,6 +53,9 @@ jobs:
   build:
     name: Build (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
+    # A cold build takes under 30 minutes; a hung step should not hold a
+    # runner for GitHub's 6-hour default.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       # `platform` names the release asset, so it has to match
@@ -157,8 +160,10 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      # Not on mac-amd64: on macos-26-intel this step hung until the 6-hour
+      # job limit (here and upstream, 2026-12-15). It only speeds builds up.
       - name: Set up sccache
-        if: matrix.platform != 'android-arm64' || env.ANDROID_BUILD == 'true'
+        if: (matrix.platform != 'android-arm64' || env.ANDROID_BUILD == 'true') && matrix.platform != 'mac-amd64'
         uses: hendrikmuhs/ccache-action@v1.2.22
         with:
           variant: sccache
