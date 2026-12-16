@@ -1,8 +1,11 @@
 # DQ9Recompiled (local fork)
 
 A static recompilation of Dragon Quest IX (Europe, YDQP) on ndsrecomp
-(`ext/ndsrecomp`). `dq9.nds` in the root is the Europe ROM the build checks
-(SHA-1 ff761d349709f329c8ac4bd0023fdce21861e8a1).
+(`ext/ndsrecomp`) that builds **DQ9 Extended** (see below). `dq9.nds` in the
+root is the ROM the build checks: DQ9 Extended v1.0.2 (SHA-1
+44090ba0d2a46308057047dc72f5d74605700770), made from the Europe ROM
+(ff761d349709f329c8ac4bd0023fdce21861e8a1) with
+`python3.13 scripts/extended_rom.py --base <europe.nds> --out dq9.nds`.
 
 ## Build
 
@@ -19,11 +22,10 @@ handy for a quick `-fsyntax-only` check.
 - Python 3.10+ is needed. On this Mac the default `python3` is Xcode's 3.9:
   use `/opt/homebrew/bin/python3.13`. On Windows: `py -3.13`, with LLVM on
   PATH.
-- `python3.13 scripts/build.py` builds `./DQ9Recompiled`.
-- `python3.13 scripts/build.py --package DQ9Recompiled-local` also makes
-  `DQ9Recompiled.app` (replacing the one there) and
-  `pkg/DQ9Recompiled-local.dmg`. Older apps are kept renamed
-  (`DQ9Recompiled-<date>.app`, gitignored).
+- `python3.13 scripts/build.py` builds `./DQ9Extended`.
+- `python3.13 scripts/build.py --package DQ9Extended-local` also makes
+  `DQ9Extended.app` (replacing the one there) and
+  `pkg/DQ9Extended-local.dmg`.
 - `build.py` applies `patches/<prefix>*.patch` to the submodules and stops if
   one no longer applies. When upstream ndsrecomp carries a fix, move its
   patch to `patches/retired/`. `ext/recomp-net` shows as modified because the
@@ -34,6 +36,9 @@ handy for a quick `-fsyntax-only` check.
 - `origin` is upstream (birabittoh): never push there. Push only to `fork`
   (git@github.com:Jiplay/DQ9Recompiled.git). Local `main` tracks
   `origin/main`, so always `git push fork main`.
+- One branch: `main` is the DQ9 Extended build (`extended-build` was merged
+  into it on 2026-12-16 and is no longer worked on). Merging `origin/main`
+  brings upstream's changes to the normal game into it.
 - `.venv-py39-old/`, `ndsrecomp/` and `recomp-net/` at the root are
   untracked leftovers. Commit with explicit paths
   (`git commit -- <paths>`) and check `git show --stat HEAD` before pushing:
@@ -44,12 +49,13 @@ handy for a quick `-fsyntax-only` check.
 
 ## The player's save
 
-`~/Library/Application Support/DQ9Recompiled/` on macOS,
-`Documents\DQ9Recompiled\` on Windows (`saves/DQ9Recompiled.sav`,
-`savestates/`, `settings.toml`). Before an update or any change to save
+`~/Library/Application Support/DQ9Extended/` on macOS,
+`Documents\DQ9Extended\` on Windows (`saves/DQ9Extended.sav`,
+`savestates/`, `settings.toml`). The normal game's, from before the merge,
+is in `DQ9Recompiled/` there, with `DQ9Recompiled.app`. Before an update or any change to save
 handling, copy them to `backups/<YYYY-MM-DD_HHMMSS>-<why>/` there and to
 `~/Documents/DQ9-save-backups/<timestamp>/`, and compare hashes. Never delete
-backups. Test save changes on a copy: `./DQ9Recompiled --save-path <copy>`.
+backups. Test save changes on a copy: `./DQ9Extended --save-path <copy>`.
 
 ## Hooks and what they own
 
@@ -67,11 +73,20 @@ hooks use beyond the game's own:
 
 A fan mod (github damien080505/DQ9-Extended) that changes code and data. Use
 the `dq9-extended` skill (`.claude/skills/dq9-extended/`) to check a new
-release against this repo or to work on porting it. It has no license:
-ask its author before shipping anything built from its code.
+release against this repo or to work on porting it. It has no license, but
+its author agreed (2026-12-15) to this fork releasing DQ9 Extended builds;
+ask before anything from it goes elsewhere.
 
 `config/extended.toml` says which Extended release and commit this repo is
 at; the README's "DQ9 Extended" section shows it (CI checks they agree) and
-a weekly workflow opens a `dq9-extended` issue when Extended moves on. The
-Extended build is the `extended-build` branch, worked on in
-`../DQ9Recompiled-extended` (own ndsrecomp checkout).
+a weekly workflow opens a `dq9-extended` issue when Extended moves on.
+
+Releases: a `v*` tag on `main` runs the fork's Release workflow
+(Windows, macOS; `DQ9Extended-<tag>-<platform>` assets, which the app
+updates itself from, plus `DQ9Extended-<tag>-win-amd64-setup.exe` from
+`scripts/windows-installer.iss`); a tag with a hyphen (`v0.1.0-rc1`) only builds
+artifacts. CI reads the Europe ROM from the private repo
+`Jiplay/DQ9Recompiled-assets` (release `rom`, secret `ASSETS_TOKEN`) and
+patches it with `scripts/extended_rom.py`. Never push upstream's `v*` tags
+to `fork`. The player guide is `JOUER.md`. Multiplayer between two places goes through
+Netplay Online (upstream's lobby server, `game.toml` `[online]`).

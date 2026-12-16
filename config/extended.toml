@@ -1,5 +1,5 @@
 # The DQ9 Extended release this repo is checked against, and that the
-# extended-build branch builds. The dq9-extended skill updates it when it
+# build makes. The dq9-extended skill updates it when it
 # reviews a new release; .github/workflows/extended-watch.yml compares
 # `reviewed_commit` with Extended's repo every week and opens an issue when
 # Extended has moved on; README.md shows it.
@@ -19,4 +19,4 @@ patch_date = "2026-12-13"
 reviewed_commit = "7b3fed7109e07f9460996c1b2824aa353aace66a"
 reviewed_date = "2026-12-14"
 # What runs: one line, shown in the README and the issue.
-status = "Played on Windows and macOS (extended-build branch), multiplayer included, local and online; a v1.1.4 save carries over with its quests"
+status = "Played on Windows and macOS, multiplayer included, local and online; a v1.1.4 save carries over with its quests"

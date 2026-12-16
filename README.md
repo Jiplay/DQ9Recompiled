@@ -16,7 +16,7 @@ Feel free to visit DQ9Recompiled's [official Discord server](https://discord.gg/
 ### DQ9 Extended (this fork)
 
 **To play DQ9 Extended on PC or Mac, read
-[JOUER.md](https://github.com/Jiplay/DQ9Recompiled/blob/extended-build/JOUER.md)**
+[JOUER.md](https://github.com/Jiplay/DQ9Recompiled/blob/main/JOUER.md)**
 (en français, with an English part).
 
 This fork tracks [DQ9 Extended](https://github.com/damien080505/DQ9-Extended),
@@ -27,7 +27,7 @@ a fan mod, and works on running it on the recompiled build.
 | Version included | **v1.0.2** (Europe), from Extended commit [`c415745`](https://github.com/damien080505/DQ9-Extended/commit/c4157453315d20387f5746e91a8041261eac3013) (2026-12-13) |
 | Reviewed up to | [`7b3fed7`](https://github.com/damien080505/DQ9-Extended/commit/7b3fed7109e07f9460996c1b2824aa353aace66a) (2026-12-14) |
 | Extended since then | [![commits since the reviewed one](https://img.shields.io/github/commits-since/damien080505/DQ9-Extended/7b3fed7109e07f9460996c1b2824aa353aace66a?label=new%20commits)](https://github.com/damien080505/DQ9-Extended/compare/7b3fed7109e07f9460996c1b2824aa353aace66a...main) [![last commit](https://img.shields.io/github/last-commit/damien080505/DQ9-Extended?label=last%20commit)](https://github.com/damien080505/DQ9-Extended/commits/main) |
-| Status | Played on Windows and macOS (extended-build branch), multiplayer included, local and online; a v1.1.4 save carries over with its quests |
+| Status | Played on Windows and macOS, multiplayer included, local and online; a v1.1.4 save carries over with its quests |
 | Weekly check | [![DQ9 Extended watch](https://github.com/Jiplay/DQ9Recompiled/actions/workflows/extended-watch.yml/badge.svg)](https://github.com/Jiplay/DQ9Recompiled/actions/workflows/extended-watch.yml): opens an [issue](https://github.com/Jiplay/DQ9Recompiled/issues?q=label%3Adq9-extended) when Extended has new commits |
 
 The source of these values is [`config/extended.toml`](config/extended.toml).

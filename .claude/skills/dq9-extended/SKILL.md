@@ -21,8 +21,8 @@ every Monday and keeps one issue labelled `dq9-extended` open while it has
 commits after `reviewed_commit`: that issue is usually why this skill runs.
 `python scripts/extended_watch.py --dry-run` gives the same report locally.
 
-The Extended build itself is the `extended-build` branch (worktree
-`../DQ9Recompiled-extended` on the user's Mac): game.toml, build.py and
+The Extended build itself is `main` (the `extended-build` branch was merged
+into it on 2026-12-16): game.toml, build.py and
 prepare_dq9.py pinned to Extended's ROM, the hook configs pinned to its
 banks, `[memory] upper_main_ram` with its ndsrecomp patch, and the ov29 hook
 that loads Extended's heaps. A new release means re-pinning those too.
