@@ -525,6 +525,21 @@ NDS_TITLE_HOOK bool Dq9BackupJobDone() {
 // else's hold on the card.
 NDS_TITLE_HOOK bool Dq9BackupRelease() { return bus_read_u8(kBackupIdle) != 0u; }
 
+// The card library's common data (0x020D05FC's literal): bit 4 of its word
+// 69 is set while a backup job runs (0x020CFFAC).
+constexpr uint32_t kCardCommon = 0x021118E0u;
+constexpr uint32_t kBackupRelease = 0x02075CC8u;
+
+// A step can return with its job already over: the card thread ran it to the
+// end inside the step, when the callback above leaves the lock alone. The
+// lock is then still held, and a file the field loads before the next pass
+// waits for it forever (leaving a town for a grotto's map did). True when
+// that happened, and the lock is to be released right after the step.
+bool BackupDoneButLocked() {
+    return bus_read_u8(kBackupIdle) == 0u &&
+           (bus_read_u32(kCardCommon + 69u * 4u) & 4u) == 0u;
+}
+
 // Once per field pass, on the CPU thread (language.cpp's driver): the quick
 // save asked for, by the prompt or the autosave, a step of the game's own code
 // at a time.
@@ -557,6 +572,8 @@ void Dq9CloseSavePlan() {
                          [](uint32_t finished) {
                              if (finished != 1u) {
                                  g_run = SaveRun::Stepping;
+                                 if (BackupDoneButLocked())
+                                     Dq9FieldCall(kBackupRelease, {}, nullptr);
                                  return;
                              }
                              Dq9FieldCall(kHeapFree, {kHeap, g_state_block},
