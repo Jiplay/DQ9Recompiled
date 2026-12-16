@@ -53,9 +53,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <mutex>
-#include <string>
 #include <vector>
 
 #include "title_hooks.h"
@@ -499,39 +497,6 @@ BattleHud ReadBattleHud() {
         }
     }
     hud.valid = hud.panels > 0 || hud.windows;
-    {
-        // TEMP: dump the hud when it changes.
-        char line[1024];
-        int len = std::snprintf(line, sizeof line, "[dq9-hud]");
-        for (uint32_t i = 0; i < 4; ++i) {
-            const int index = static_cast<int8_t>(bus_read_u8(m + 108 + i));
-            if (index < 0 || index > 3) continue;
-            const uint32_t record = m + 2392 + uint32_t(index) * kRecordSize;
-            len += std::snprintf(
-                line + len, sizeof line - len, " P%d(m%d %d,%d f%02X %02X%02X%02X%02X)",
-                index, int(bus_read_u32(record + 76)),
-                int(bus_read_u32(record + 68)), int(bus_read_u32(record + 72)),
-                bus_read_u8(record + 36), bus_read_u8(record + 32),
-                bus_read_u8(record + 33), bus_read_u8(record + 34),
-                bus_read_u8(record + 35));
-        }
-        for (uint32_t i = 0; i < 7; ++i) {
-            const uint32_t window = m + 644 + 224 * i;
-            const int flags = bus_read_u8(window + 197);
-            if ((flags & 1) == 0) continue;
-            len += std::snprintf(
-                line + len, sizeof line - len, " W%u(%d,%d %dx%d f%02X)", i,
-                static_cast<int16_t>(bus_read_u16(window + 172)) * 8,
-                static_cast<int16_t>(bus_read_u16(window + 174)) * 8,
-                static_cast<int16_t>(bus_read_u16(window + 168)) * 8,
-                static_cast<int16_t>(bus_read_u16(window + 170)) * 8, flags);
-        }
-        static std::string last;
-        if (last != line) {
-            last = line;
-            std::fprintf(stderr, "%s\n", line);
-        }
-    }
     return hud;
 }
 
@@ -785,6 +750,24 @@ int OverTheView(const uint32_t* pixels, int width, uint32_t* out,
     return 1;
 }
 
+// Whether a window's white frame is on screen along its top, between x0 and
+// x1 from y0: one of its first rows white nearly all the way. A window the
+// game is done with can stay flagged open without being drawn (the co-op
+// de grace's confirmation, at 40,40 and 40,128, through the actions and
+// past the battle's end); its top then crosses the panels, whose boxes the
+// panels' coloured background keeps apart.
+bool FrameDrawn(const uint32_t* pixels, int width, int x0, int y0, int x1) {
+    const int from = std::max(x0 + 8, 0), to = std::min(x1 - 8, width);
+    if (to - from < 16) return true;
+    for (int y = std::max(y0, 0); y < std::min(y0 + 8, 192); ++y) {
+        int white = 0;
+        for (int x = from; x < to; ++x)
+            white += FramePixel(pixels[size_t(y) * width + x]) ? 1 : 0;
+        if (white * 10 >= (to - from) * 9) return true;
+    }
+    return false;
+}
+
 // screen: the LCD the inset shows. The field puts the 3D on the bottom LCD,
 // so its inset is the top one; the battle the other way round.
 int InsetOverlay(int screen, const uint32_t* pixels, int width,
@@ -809,6 +792,9 @@ int InsetOverlay(int screen, const uint32_t* pixels, int width,
     }
     SeeThrough(pixels, width, out, Fill(kBattleOpacityId));
     OutsideFrames(pixels, width, out);
+    if (hud.results &&
+        !FrameDrawn(pixels, width, hud.res_x0, hud.res_y0, hud.res_x1))
+        hud.results = false;
     // Until the panels are up, the whole screen (sized by the setting in
     // portrait only, as the pieces are).
     if (!hud.valid)
