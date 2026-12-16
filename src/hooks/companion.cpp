@@ -22,9 +22,9 @@
 // * Blob "mac": the console's MAC (firmware +0x36), the one the WFC login
 //   sends, for the app's DQVC calendar.
 // * Goal "played" (a per_day milestone of the pack): a save loaded, that is
-//   the leader on a field map after the title, reported with the local day
-//   number. The server keeps one event a day and asks for a screenshot of
-//   it, the day's reward.
+//   the leader on a field map for 3 s after the title, reported with the
+//   local day number. The server keeps one event a day and asks for a
+//   screenshot of it, the day's reward.
 //
 // The frontend thread reads guest memory while the game runs, so a map id is
 // only taken once two readings agree (as the presence does), and a live
@@ -250,12 +250,20 @@ int64_t LocalDay() {
     return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
 }
 
-// Once per day and run: the first time the field follows the title.
-void TickPlayed(bool on_field) {
+// Once per day and run: the first time the field follows the title. The
+// leader is there while the loading screen still shows, and the server asks
+// for the day's screenshot as soon as it hears of it: the field must have
+// lasted kPlayedSettle first.
+constexpr auto kPlayedSettle = std::chrono::seconds(3);
+
+void TickPlayed(Clock::time_point now, bool on_field) {
     static bool from_title = true;
     static int64_t reported = 0;
+    static Clock::time_point field_since{};
     if (bus_read_u8(kCtx + 4u) == 6u) from_title = true;
-    if (!on_field || !from_title) return;
+    if (!on_field) field_since = {};
+    else if (field_since == Clock::time_point{}) field_since = now;
+    if (!on_field || !from_title || now - field_since < kPlayedSettle) return;
     const int64_t day = LocalDay();
     if (day > 0 && day != reported) {
         // Refused (the client not ready): tried again on the next sample.
@@ -287,7 +295,7 @@ void Tick() {
     const bool agreed = ok && have_last && sample.map == last.map;
     have_last = ok;
     last = sample;
-    TickPlayed(agreed);
+    TickPlayed(now, agreed);
     if (!agreed) return;
     const std::string map = std::to_string(sample.map);
     const char* name = MapName(sample.map);
