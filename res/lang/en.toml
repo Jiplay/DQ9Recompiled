@@ -203,7 +203,7 @@ account_sign_out = "Sign out ({})"
 # The companion row (options_model.h CompanionText); {} is the account.
 companion_pair = "Pair with the companion app"
 companion_asking = "Pairing: asking the server"
-companion_scan = "Scan the code, or press to pair here"
+companion_scan = "Pair here ({})"
 companion_browser = "Pairing: see the browser"
 companion_failed = "Pairing failed: press to try again"
 companion_confirm = "Press again to unpair"

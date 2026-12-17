@@ -312,7 +312,7 @@ inline std::string CompanionText(const std::string& label) {
     static const struct { const char* english; const char* key; } kTexts[] = {
         {"Pair with the companion app", "companion_pair"},
         {"Pairing: asking the server", "companion_asking"},
-        {"Scan the code, or press to pair here", "companion_scan"},
+        {"Pair here ({})", "companion_scan"},
         {"Pairing: see the browser", "companion_browser"},
         {"Pairing failed: press to try again", "companion_failed"},
         {"Press again to unpair", "companion_confirm"},
