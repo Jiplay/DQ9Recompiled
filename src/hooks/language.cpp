@@ -519,17 +519,76 @@ constexpr uint32_t kActionFile = 0x020F0DE1u;     // "actdt_a_<LG>.nat"
 constexpr uint32_t kActionRecord = 60u;
 constexpr uint32_t kFieldHeap = 0x150u;           // of the field loop's r10
 
-// NNS expanded heap ("EXPH"): +0x18 its start, +0x1C its end.
+// The NNS heap a heap wrapper holds (+0): an expanded ("EXPH") or a frame
+// ("FRMH") heap, both made through the wrappers (0x02032498, 0x02032500);
+// their head has the start at +0x18 and the end at +0x1C. A frame heap
+// frees nothing: the old strings stay where they are.
 constexpr uint32_t kExpHeapMagic = 0x45585048u;
+constexpr uint32_t kFrmHeapMagic = 0x46524D48u;
 
 uint32_t g_action_language = 0;  // what the table was loaded in, 0 unknown
 FileJob g_action_job;
+uint32_t g_action_skipped = 0;   // the language a skip was last logged for
+uint32_t g_action_wait = 0;      // field passes spent waiting for the file
+// The field's frame heap has no room left for longer strings, so a reload
+// whose strings do not fit where the old ones are takes a block from the
+// main heap instead: the NitroSystem allocator at 0x02114E20 (+0 its
+// functions, +4 the expanded heap over the arena), through
+// NNS_FndAllocFromExpHeapEx(heap, size, align) 0x020AF758 with a negative
+// alignment, which takes it from the heap's end, away from the free space
+// the game's own heaps are made from. NNS_FndFreeToExpHeap(heap, memory)
+// 0x020AF788 gives it back. A used block's 16-byte head starts with 'UD'.
+constexpr uint32_t kMainAllocator = 0x02114E20u;
+constexpr uint32_t kExpHeapAlloc = 0x020AF758u;
+constexpr uint32_t kExpHeapFree = 0x020AF788u;
+constexpr uint16_t kUsedBlock = 0x5544u;
+// The block (0: none), its size and its heap. The languages' strings take
+// 1313 (English) to 1627 bytes (French): one block holds any of them, and
+// every later change writes over it.
+uint32_t g_action_block = 0, g_action_block_size = 0, g_action_block_heap = 0;
+constexpr uint32_t kActionBlock = 2048u;
+// A block the table no longer uses (the field loaded it again), given back
+// on the next field pass.
+uint32_t g_action_orphan = 0, g_action_orphan_heap = 0;
+
+uint32_t MainHeap() {
+    const uint32_t heap = bus_read_u32(kMainAllocator + 4u);
+    return InMainRam(heap) && bus_read_u32(heap) == kExpHeapMagic ? heap : 0u;
+}
+
+void FreeOrphanBlock() {
+    const uint32_t block = g_action_orphan, heap = g_action_orphan_heap;
+    g_action_orphan = 0;
+    if (!block || heap != MainHeap() || !InMainRam(block - 16u) ||
+        bus_read_u16(block - 16u) != kUsedBlock)
+        return;
+    Call(kExpHeapFree, {heap, block});
+}
 
 bool HeapHolds(uint32_t heap, uint32_t address) {
     if (!InMainRam(heap)) return false;
     const uint32_t head = bus_read_u32(heap);
-    if (!InMainRam(head) || bus_read_u32(head) != kExpHeapMagic) return false;
+    if (!InMainRam(head)) return false;
+    const uint32_t magic = bus_read_u32(head);
+    if (magic != kExpHeapMagic && magic != kFrmHeapMagic) return false;
     return address >= bus_read_u32(head + 0x18u) && address < bus_read_u32(head + 0x1Cu);
+}
+
+// The table's strings are the field's (as loaded) or our block's.
+bool StringsKnown(uint32_t heap, uint32_t strings) {
+    return (g_action_block && strings == g_action_block) || HeapHolds(heap, strings);
+}
+
+// Says once per language why the names cannot be reloaded now.
+void ActionNamesSkipped(uint32_t wanted, uint32_t heap, const char* why) {
+    if (g_action_skipped == wanted) return;
+    g_action_skipped = wanted;
+    const uint32_t head = InMainRam(heap) ? bus_read_u32(heap) : 0u;
+    std::fprintf(stderr, "[language] spell and ability names not reloaded: %s "
+                 "(table %08X %08X %08X, heap %08X head %08X magic %08X)\n",
+                 why, bus_read_u32(kActionTable), bus_read_u32(kActionTable + 4u),
+                 bus_read_u32(kActionTable + 8u), heap, head,
+                 InMainRam(head) ? bus_read_u32(head) : 0u);
 }
 
 void ActionNamesDone(uint32_t language, bool ok) {
@@ -544,20 +603,37 @@ void ActionNames(uint32_t field) {
     const uint32_t table = kActionTable;
     const uint32_t heap = field + kFieldHeap;
     if (!job.waiting) {
-        if (!g_action_language || g_action_language == wanted) return;
-        const uint32_t header = bus_read_u32(table);
-        if ((header & 0x80000000u) == 0u || !InMainRam(bus_read_u32(table + 4u)) ||
-            !HeapHolds(heap, bus_read_u32(table + 8u)))
+        if (g_action_language == wanted) return;
+        if (!g_action_language) {
+            ActionNamesSkipped(wanted, heap, "the table's load was not seen");
             return;
+        }
+        const uint32_t header = bus_read_u32(table);
+        if ((header & 0x80000000u) == 0u || !InMainRam(bus_read_u32(table + 4u))) {
+            ActionNamesSkipped(wanted, heap, "the table is not loaded");
+            return;
+        }
+        if (!StringsKnown(heap, bus_read_u32(table + 8u))) {
+            ActionNamesSkipped(wanted, heap, "its strings are not in the field's heap");
+            return;
+        }
         Request(job, kActionArchive, kActionFile, wanted);
         return;
     }
     if (static_cast<int32_t>(job.handle) < 0) return;  // being asked for
     const FileState file = File(job.handle);
-    if (file.found && file.state != 2u && file.state != 3u && file.state != 4u)
+    if (file.found && file.state != 2u && file.state != 3u && file.state != 4u) {
+        if (++g_action_wait == 600u)
+            std::fprintf(stderr, "[language] spell and ability names: file %X still "
+                         "loading (state %u)\n", job.handle, file.state);
         return;  // loading
+    }
+    g_action_wait = 0;
     const uint32_t language = job.language;
     if (!file.found || file.state != 2u || !InMainRam(file.data)) {
+        std::fprintf(stderr, "[language] actdt_a file %X: %s (state %u, data %08X)\n",
+                     job.handle, file.found ? "not loaded" : "not in the file manager",
+                     file.state, file.data);
         if (file.found) Release(job); else job.waiting = false;
         ActionNamesDone(language, false);
         return;
@@ -570,35 +646,72 @@ void ActionNames(uint32_t field) {
     const uint32_t old_strings = bus_read_u32(table + 8u);
     if (count != (old_header & 0xFFFu) || strings_size == 0u ||
         file.size < 4u + kActionRecord * count + strings_size ||
-        !InMainRam(records) || !HeapHolds(heap, old_strings)) {
+        !InMainRam(records) || !StringsKnown(heap, old_strings)) {
+        std::fprintf(stderr, "[language] actdt_a file does not fit the table (header "
+                     "%08X size %u, table %08X records %08X strings %08X)\n",
+                     header, file.size, old_header, records, old_strings);
         Release(job);
         ActionNamesDone(language, false);
         return;
     }
     const uint32_t data = file.data;
-    Call(kHeapAlloc, {heap, strings_size},
+    // Room for the strings: where they are now when they fit (the block the
+    // table was loaded with, or ours), else a block of the main heap, sized
+    // for any language so that later changes reuse it. The field's block
+    // stays (a frame heap frees nothing).
+    const uint32_t capacity = old_strings == g_action_block
+                                  ? g_action_block_size
+                                  : (((old_header << 1) >> 13) + 3u) & ~3u;
+    const auto apply = [=](uint32_t strings) {
+        const uint32_t source = data + 4u + kActionRecord * count;
+        for (uint32_t i = 0; i < strings_size; ++i)
+            bus_write_u8(strings + i, bus_read_u8(source + i));
+        for (uint32_t i = 0; i < count; ++i) {
+            const uint32_t from = data + 4u + kActionRecord * i;
+            const uint32_t to = records + kActionRecord * i;
+            for (uint32_t b = 0; b < kActionRecord; b += 4)
+                bus_write_u32(to + b, bus_read_u32(from + b));
+            for (const uint32_t at : {0u, 52u}) {
+                const uint32_t offset = bus_read_u32(from + at);
+                bus_write_u32(to + at, offset == 0xFFFFFFFFu ? 0u : strings + offset);
+            }
+        }
+        bus_write_u32(table, header | 0x80000000u);
+        bus_write_u32(table + 8u, strings);
+    };
+    if (strings_size <= capacity) {
+        apply(old_strings);
+        Release(job);
+        ActionNamesDone(language, true);
+        return;
+    }
+    const uint32_t block = strings_size > kActionBlock ? (strings_size + 3u) & ~3u
+                                                       : kActionBlock;
+    const uint32_t main_heap = MainHeap();
+    if (!main_heap) {
+        std::fprintf(stderr, "[language] the main heap is not set up\n");
+        Release(job);
+        ActionNamesDone(language, false);
+        return;
+    }
+    if (old_strings == g_action_block) {
+        g_action_orphan = g_action_block;
+        g_action_orphan_heap = g_action_block_heap;
+        FreeOrphanBlock();
+    }
+    Call(kExpHeapAlloc, {main_heap, block, static_cast<uint32_t>(-4)},
          [=](uint32_t strings) {
              if (!InMainRam(strings)) {
+                 std::fprintf(stderr, "[language] no room in the main heap for "
+                              "%u bytes of names\n", block);
                  Release(g_action_job);
                  ActionNamesDone(language, false);
                  return;
              }
-             const uint32_t source = data + 4u + kActionRecord * count;
-             for (uint32_t i = 0; i < strings_size; ++i)
-                 bus_write_u8(strings + i, bus_read_u8(source + i));
-             for (uint32_t i = 0; i < count; ++i) {
-                 const uint32_t from = data + 4u + kActionRecord * i;
-                 const uint32_t to = records + kActionRecord * i;
-                 for (uint32_t b = 0; b < kActionRecord; b += 4)
-                     bus_write_u32(to + b, bus_read_u32(from + b));
-                 for (const uint32_t at : {0u, 52u}) {
-                     const uint32_t offset = bus_read_u32(from + at);
-                     bus_write_u32(to + at, offset == 0xFFFFFFFFu ? 0u : strings + offset);
-                 }
-             }
-             bus_write_u32(table, header | 0x80000000u);
-             bus_write_u32(table + 8u, strings);
-             Call(kHeapFree, {heap, old_strings});
+             apply(strings);
+             g_action_block = strings;
+             g_action_block_size = block;
+             g_action_block_heap = main_heap;
              Release(g_action_job);
              ActionNamesDone(language, true);
          });
@@ -681,6 +794,7 @@ namespace {
 void PlanField(uint32_t field) {
     Dq9CloseSavePlan();
     if (SessionReloadDue()) Call(kSessionTextLoad, {});
+    if (g_action_orphan) FreeOrphanBlock();
     if (InMainRam(field)) ActionNames(field);
     CampText();
 }
@@ -692,6 +806,14 @@ void PlanField(uint32_t field) {
 NDS_TITLE_HOOK void Dq9ActionTableLoad() {
     g_action_language = WantedLanguage();
     g_action_job = FileJob{};
+    g_action_skipped = 0;
+    g_action_wait = 0;
+    if (g_action_block) {
+        g_action_orphan = g_action_block;
+        g_action_orphan_heap = g_action_block_heap;
+    }
+    g_action_block = 0;
+    g_action_block_size = 0;
 }
 
 NDS_TITLE_HOOK bool Dq9LanguageReloadField(uint32_t* r0, uint32_t* r1, uint32_t* r2,
