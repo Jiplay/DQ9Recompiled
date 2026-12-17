@@ -44,6 +44,11 @@
 // Last, a "Quit game" row at the bottom, made and laid out the same way:
 // choosing it closes the game through the frontend's normal exit (as the
 // window's close button does, pending saves written first).
+//
+// The quick save prompt shown at boot while there is a quick save (Load
+// quick save data / Cancel) gets the same two rows: Cancel becomes Quit
+// game, and an Options row between them opens the same pages, which then
+// go back to the prompt (opening.stb label 201) instead of the main menu.
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -234,6 +239,39 @@ constexpr uint32_t kQuitCell = kVersionCell + 1u;
 constexpr uint32_t kQuitRowText = 0x02183BE0u;
 constexpr uint32_t kQuitRowTextSize = 0x60u;
 
+// The quick save prompt (opening.stb label 201, shown at boot while there is
+// a quick save): message 1100 in the message window and grid 1100, whose
+// rows handler 48 (0x0216E638) makes in panel 1000 (group 2): cell 1200
+// "Load quick save data." (action 13) and cell 1201 "Cancel" (action 51,
+// back to the logos; B too). Cell 1201 becomes "Quit game", and an Options
+// row (cell 1202) goes between them, its grid order in free memory past the
+// main menu's.
+constexpr uint32_t kPromptLabel = 201u;
+constexpr uint32_t kPromptGrid = 1100u;
+constexpr uint32_t kPromptPanel = 1000u;
+constexpr uint32_t kPromptPanelGroup = 2u;
+constexpr uint32_t kPromptLoadCell = 1200u;
+constexpr uint32_t kPromptQuitCell = 1201u;
+constexpr uint32_t kPromptOptionsCell = 1202u;
+constexpr uint32_t kPromptCancelText = 53u;
+constexpr uint32_t kPromptGridArray = 0x02184190u;  // 3 u16
+// Handler 48 scrolls backgrounds 101 and 102 by (2, 4) and moves its rows
+// back by as much (cell +0x24 offset, +0x30 touch offset); the pages want
+// them unscrolled.
+constexpr uint32_t kPromptBackgrounds[] = {101u, 102u};
+constexpr uint32_t kTypeBackground = 2u;
+constexpr uint32_t kCellOffset = 0x24u;       // 3 x s32, 20.12
+constexpr uint32_t kCellTouchOffset = 0x30u;  // 2 x s16
+// The rows in the panel, which grows from 4 tiles (two rows at y 5 and
+// 17) to 6, upwards so it ends where it did.
+constexpr int kPromptRowTop = 7, kPromptRowPitch = 12;
+constexpr uint32_t kPromptPanelGrowth = 2u;  // tiles
+constexpr uint32_t kFnBgScroll = 0x0204B5F8u;    // main (background + 40, x, y)
+constexpr uint32_t kFnMessageSystem = 0x020421B0u;
+constexpr uint32_t kFnMessageEnd = 0x02043214u;   // opening.stb command 65
+constexpr uint32_t kFnMessageClose = 0x02043134u;
+constexpr uint32_t kFnPromptRows = 0x0216E638u;   // handler 48
+
 // ---- Calling guest code from the hook -----------------------------------
 
 struct GuestCall {
@@ -269,6 +307,7 @@ using namespace dq9::options;
 struct Menu : Model {
     bool open = false;
     bool closing = false;  // Back chosen, waiting for the title's text
+    bool from_prompt = false;  // opened from the quick save prompt
     uint32_t scene = 0;
     uint32_t grid = 0;
     uint32_t described = ~0u;  // the row the description is of
@@ -443,6 +482,7 @@ void Open(uint32_t scene) {
         scene, bus_read_u16(scene + kSceneActiveGrid), kTypeGrid);
     if (!grid || !FindTyped(scene, kPagePanel, kTypePanel)) return;
     g_menu.open = true;
+    g_menu.from_prompt = bus_read_u32(grid + kGridCells) == kPromptGridArray;
     g_menu.scene = scene;
     g_menu.grid = grid;
     g_menu.section.clear();
@@ -454,6 +494,20 @@ void Open(uint32_t scene) {
     for (const uint32_t id : {kMainMenuLayer, kFileInfoPanel}) {
         if (const uint32_t panel = FindTyped(scene, id, kTypePanel))
             Call(kFnPanelClose, {panel});
+    }
+    // From the quick save prompt: its message and its rows' panel (whose
+    // tiles the page's share) go, and the backgrounds stop scrolling.
+    if (g_menu.from_prompt) {
+        Call(kFnMessageSystem, {}, [](uint32_t messages) {
+            g_driver.queue.push_front({kFnMessageClose, {messages}, nullptr});
+            g_driver.queue.push_front({kFnMessageEnd, {messages}, nullptr});
+        });
+        if (const uint32_t panel = FindTyped(scene, kPromptPanel, kTypePanel))
+            Call(kFnPanelClose, {panel});
+        for (const uint32_t id : kPromptBackgrounds) {
+            if (const uint32_t bg = FindTyped(scene, id, kTypeBackground))
+                Call(kFnBgScroll, {bg + 40u, 0u, 0u});
+        }
     }
     // Hidden: the summary's cells and icons, and the main menu's own rows,
     // which the description's panel would draw (it is theirs).
@@ -505,9 +559,11 @@ void RequestClose() {
 
 // Back to the main menu: what opening.stb's command 44 does for the rows'
 // and the summary's groups (remove their widgets, reset their arenas), then
-// its own label that rebuilds the main menu.
+// its own label that rebuilds the main menu. From the quick save prompt,
+// its own label instead, which shows its message and rows again.
 void Close() {
     const uint32_t scene = g_menu.scene;
+    const uint32_t label = g_menu.from_prompt ? kPromptLabel : kMainMenuLabel;
     Forget();
     for (const uint32_t id : {kPagePanel, kDescPanel}) {
         if (const uint32_t panel = FindTyped(scene, id, kTypePanel))
@@ -519,8 +575,8 @@ void Close() {
             if (node) g_driver.queue.push_front({kFnHeapReset, {node + 4u}, nullptr});
         });
     }
-    Then([scene](uint32_t) {
-        bus_write_u32(scene + kSceneLabel, kMainMenuLabel);
+    Then([scene, label](uint32_t) {
+        bus_write_u32(scene + kSceneLabel, label);
     });
 }
 
@@ -803,8 +859,23 @@ void Frame(uint32_t scene) {
 
 }  // namespace
 
-// After 0x021F89F4 set up a main menu entry: point the WFC row at our text.
+// After 0x021F89F4 set up a main menu entry: point the WFC row at our text,
+// and the quick save prompt's Cancel and Options rows at theirs.
 NDS_TITLE_HOOK void Dq9OptionsRowText(uint32_t* cell) {
+    if (bus_read_u16(*cell + kCellLayer) == kPromptPanel) {
+        const uint32_t id = bus_read_u16(*cell + kWidgetId);
+        if (id == kPromptQuitCell &&
+            bus_read_u16(*cell + kCellTextId) == kPromptCancelText) {
+            WriteString(kQuitRowText, kQuitRowTextSize,
+                        dq9::Tr("main_menu", "quit", dq9::TextLanguage()));
+            bus_write_u32(*cell + kCellText, kQuitRowText);
+        } else if (id == kPromptOptionsCell) {
+            WriteString(kTextBuffer, kTextBufferSize,
+                        dq9::Tr("main_menu", "options", dq9::TextLanguage()));
+            bus_write_u32(*cell + kCellText, kTextBuffer);
+        }
+        return;
+    }
     if (bus_read_u16(*cell + kCellLayer) != kMainMenuLayer ||
         bus_read_u16(*cell + kCellTextId) != kWfcTextId) {
         return;
@@ -989,23 +1060,30 @@ void QueueBuilderCalls(uint32_t scene, uint32_t rows) {
 // version line's window. True: call *r12 (the hook jumps to a `bx r12`)
 // with lr = this instruction, which brings each call back here. False: run
 // the builder, with the registers it was called with.
-NDS_TITLE_HOOK bool Dq9SaveRowCell(uint32_t* r0, uint32_t* r1, uint32_t* r2,
-                                   uint32_t* r3, uint32_t* r12, uint32_t* sp,
-                                   uint32_t* lr) {
-    BuilderCalls& c = g_builder;
+namespace {
+
+// Runs the calls `start` queues (false: none) before the function at
+// `entry` runs: each call returns to `entry`, where the hook runs this
+// again, and once they are done the function runs with the registers it
+// was called with.
+bool EntryCalls(BuilderCalls& c, uint32_t entry, uint32_t* r0, uint32_t* r1,
+                uint32_t* r2, uint32_t* r3, uint32_t* r12, uint32_t* sp,
+                uint32_t* lr, const std::function<bool()>& start) {
     uint32_t* const regs[] = {r0, r1, r2, r3};
     if (c.waiting && *sp == c.call_sp) {
         c.waiting = false;
         if (auto then = std::move(c.then)) then(*r0);
     } else {
         c = BuilderCalls{};
-        if (*r1 != 1u && *r1 != 2u) return false;
         c.scene = *r0;
         for (size_t i = 0; i < 4; ++i) c.r[i] = *regs[i];
         c.sp = *sp;
         c.lr = *lr;
         c.call_sp = (*sp - 0x40u) & ~7u;
-        QueueBuilderCalls(*r0, *r1);
+        if (!start()) {
+            c = BuilderCalls{};
+            return false;
+        }
     }
     while (!c.queue.empty()) {
         GuestCall call = std::move(c.queue.front());
@@ -1020,19 +1098,118 @@ NDS_TITLE_HOOK bool Dq9SaveRowCell(uint32_t* r0, uint32_t* r1, uint32_t* r2,
             bus_write_u32(c.call_sp + 4u * static_cast<uint32_t>(i - 4),
                           call.args[i]);
         *sp = c.call_sp;
-        *lr = kFnRows;
+        *lr = entry;
         *r12 = call.target;
         c.then = std::move(call.then);
         c.waiting = true;
         return true;
     }
-    if (c.scene) {
-        for (size_t i = 0; i < 4; ++i) *regs[i] = c.r[i];
-        *sp = c.sp;
-        *lr = c.lr;
-    }
+    for (size_t i = 0; i < 4; ++i) *regs[i] = c.r[i];
+    *sp = c.sp;
+    *lr = c.lr;
     c = BuilderCalls{};
     return false;
+}
+
+}  // namespace
+
+NDS_TITLE_HOOK bool Dq9SaveRowCell(uint32_t* r0, uint32_t* r1, uint32_t* r2,
+                                   uint32_t* r3, uint32_t* r12, uint32_t* sp,
+                                   uint32_t* lr) {
+    const uint32_t scene = *r0, rows = *r1;
+    return EntryCalls(g_builder, kFnRows, r0, r1, r2, r3, r12, sp, lr,
+                      [scene, rows] {
+                          if (rows != 1u && rows != 2u) return false;
+                          QueueBuilderCalls(scene, rows);
+                          return true;
+                      });
+}
+
+// ---- The quick save prompt's Options and Quit game rows -----------------
+
+namespace {
+
+BuilderCalls g_prompt_rows;
+
+}  // namespace
+
+// The entry of handler 48 (0x0216E638, r0 = the scene), which makes the
+// quick save prompt's rows: first make the Options row's cell (its text
+// comes from Dq9OptionsRowText). True: call *r12 (the hook jumps to a
+// `bx r12`) with lr = this instruction. False: run the handler.
+NDS_TITLE_HOOK bool Dq9PromptOptionsCell(uint32_t* r0, uint32_t* r1,
+                                         uint32_t* r2, uint32_t* r3,
+                                         uint32_t* r12, uint32_t* sp,
+                                         uint32_t* lr) {
+    const uint32_t scene = *r0;
+    return EntryCalls(g_prompt_rows, kFnPromptRows, r0, r1, r2, r3, r12, sp,
+                      lr, [scene] {
+                          if (FindWidget(scene, kPromptOptionsCell)) return false;
+                          g_prompt_rows.queue.push_back(
+                              {kFnNewCell,
+                               {scene, kPromptOptionsCell, kPromptPanelGroup,
+                                kPromptPanel, kPromptCancelText, 12u, 0u, 10u, 1u},
+                               nullptr});
+                          return true;
+                      });
+}
+
+// Before 0x0216B7BC opens the prompt's panel (0x021F7EB8, r1 = the scene,
+// [sp] the top, [sp+8] the height, in tiles), once handler 48 laid its two
+// rows out and moved them with the backgrounds: put the Options row between
+// them, moved as they are, give the grid the three rows and the panel
+// their height.
+NDS_TITLE_HOOK void Dq9PromptLayout(uint32_t* r1, uint32_t* sp) {
+    const uint32_t scene = *r1;
+    const uint32_t options = FindTyped(scene, kPromptOptionsCell, kTypeCell);
+    const uint32_t load = FindTyped(scene, kPromptLoadCell, kTypeCell);
+    const uint32_t quit = FindTyped(scene, kPromptQuitCell, kTypeCell);
+    const uint32_t grid = FindTyped(scene, kPromptGrid, kTypeGrid);
+    if (!options || !load || !quit || !grid ||
+        bus_read_u16(options + kCellLayer) != kPromptPanel)
+        return;
+    const uint32_t cells[] = {load, options, quit};
+    const uint32_t ids[] = {kPromptLoadCell, kPromptOptionsCell, kPromptQuitCell};
+    for (uint32_t i = 0; i < 3; ++i) {
+        bus_write_u16(cells[i] + kCellY,
+                      static_cast<uint16_t>(kPromptRowTop + kPromptRowPitch *
+                                                                static_cast<int>(i)));
+        bus_write_u16(kPromptGridArray + 2u * i, static_cast<uint16_t>(ids[i]));
+    }
+    for (uint32_t off = kCellOffset; off < kCellTouchOffset + 4u; off += 2)
+        bus_write_u16(options + off, bus_read_u16(quit + off));
+    bus_write_u16(options + kCellAction, kOptionsHandler);
+    bus_write_u32(grid + kGridCells, kPromptGridArray);
+    bus_write_u16(grid + kGridRows, 3u);
+    bus_write_u16(grid + kGridCols, 1u);
+    if (bus_read_u16(grid + kGridRow) >= 3u) bus_write_u16(grid + kGridRow, 0u);
+    bus_write_u16(grid + kGridCol, 0u);
+    bus_write_u32(grid + kGridRedraw, 1u);
+
+    const uint32_t top = bus_read_u32(*sp);
+    if (top >= kPromptPanelGrowth) bus_write_u32(*sp, top - kPromptPanelGrowth);
+    bus_write_u32(*sp + 8u, bus_read_u32(*sp + 8u) + kPromptPanelGrowth);
+}
+
+// The entry of handler 51 (0x0216E8B4, r0 = the scene), which the prompt's
+// Cancel row and B run: on the Quit game row (not B), close the game
+// through the frontend's normal exit, as the title menu's Quit game row.
+// True: return 0 to the caller without running the handler.
+NDS_TITLE_HOOK bool Dq9PromptQuit(uint32_t* r0) {
+    const uint32_t scene = *r0;
+    const uint32_t grid = FindTyped(
+        scene, bus_read_u16(scene + kSceneActiveGrid), kTypeGrid);
+    if (!grid || bus_read_u32(grid + kGridCells) != kPromptGridArray)
+        return false;
+    const uint32_t pressed = bus_read_u16(kPadHeld) & ~bus_read_u16(kPadPrevious);
+    const uint32_t row = bus_read_u16(grid + kGridRow);
+    if ((pressed & kKeyB) || row >= bus_read_u16(grid + kGridRows) ||
+        bus_read_u16(kPromptGridArray + 2u * row) != kPromptQuitCell)
+        return false;
+    std::fprintf(stderr, "[title] quit chosen from the quick save prompt\n");
+    nds_frontend_request_exit();
+    *r0 = 0u;
+    return true;
 }
 
 // Before the main menu opens its panel (0x021F7EB8, r1 = the scene, the
