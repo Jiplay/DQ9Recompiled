@@ -164,6 +164,7 @@ inline constexpr Placement kLayout[] = {
     {"discord.activity", "General"},  // only with Discord support
     {"companion.account", "General"},  // only with the companion client
     {"companion.cloud", "General"},
+    {"display.second_display", "Display/Screen layout"},  // dual-screen only
     {"display.second_screen_size", "Display/Screen layout"},
     {"title.second_screen_over", "Display/Screen layout"},
     {"title.map_corner", "Display/Screen layout"},
