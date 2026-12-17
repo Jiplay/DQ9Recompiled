@@ -30,8 +30,9 @@
 // columns of two in the bottom corners, in the party's order (down the left
 // column, then the right), without the wood around them: whole
 // while someone chooses commands, only their names and HP/MP while the
-// actions play. Display > Battle stats pos. puts those (the actions' only)
-// in one column in the bottom-left or bottom-right corner instead. A submenu across the panels (spells, items) goes between the
+// actions play. Display > Battle stats pos. puts those in one column in the
+// bottom-left or bottom-right corner instead, in both phases (Center keeps
+// the two columns). A submenu across the panels (spells, items) goes between the
 // columns on its own, the panels keeping what is left of it (one piece with
 // them when it covers their names too); a window with no panels (the results) goes at the top in
 // the middle. Only what is inside the panels' and windows' white frames is
@@ -616,10 +617,11 @@ int CutBattleHud(const BattleHud& hud, NdsTitleInsetPiece* pieces) {
     // While someone chooses commands, the chooser's panel stands at the
     // bottom in the middle, with the windows it opens (spells, items, the
     // target) as they stand beside it on the DS, so the eyes stay there.
-    // The others' panels go in two columns, one in each bottom corner, the
-    // party's order down the left column then the right, each column
-    // standing on the bottom edge; they keep only their name and HP/MP (and
-    // their right edge), what a submenu beside them leaves.
+    // The others' panels go in one column on the Battle stats pos. side, or in
+    // two columns, one in each bottom corner (Center, or a submenu open), the
+    // party's order down the left column then the right, each column standing
+    // on the bottom edge; they keep only their name and HP/MP (and their right
+    // edge), what a submenu beside them leaves.
     int chooser = -1;
     if (hud.tall)
         for (int i = 0; i < hud.panels && chooser < 0; ++i)
@@ -639,10 +641,11 @@ int CutBattleHud(const BattleHud& hud, NdsTitleInsetPiece* pieces) {
     int count = 0;
     for (int i = 0; i < hud.panels; ++i)
         if (i != chooser) others[count++] = i;
-    // The actions, with Battle stats pos. at Left or Right: all the panels in
-    // one column on that side.
+    // Battle stats pos. at Left or Right: all the panels in one column on that
+    // side, while the actions play and while commands are chosen alike. Center
+    // keeps the two columns. A submenu open beside them keeps the two columns.
     const int stats = nds_title_setting_value(kBattleStatsPosId);
-    const bool one_column = !submenu && !hud.tall && stats != kStatsCenter;
+    const bool one_column = !submenu && stats != kStatsCenter;
     const int per_column = one_column ? 4 : 2;
     for (int column = 0; column * per_column < count; ++column) {
         const int first = column * per_column;
