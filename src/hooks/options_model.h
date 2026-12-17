@@ -86,10 +86,10 @@ inline bool IsNetplayAccount(const NdsTitleMenuRow& row) {
     return row.key == "netplay.account";
 }
 
-// The companion app's pairing row (the runner's companion.h), there only in
-// a build with the companion client.
+// The companion app's rows (the runner's companion.h), there only in a build
+// with the companion client: pairing, and the cloud save.
 inline bool IsCompanionAccount(const NdsTitleMenuRow& row) {
-    return row.key == "companion.account";
+    return row.key == "companion.account" || row.key == "companion.cloud";
 }
 
 inline bool Hidden(const NdsTitleMenuRow& row) {
@@ -163,6 +163,7 @@ inline constexpr Placement kLayout[] = {
     {"netplay.account", "General"},  // only while a sign-in is wanted
     {"discord.activity", "General"},  // only with Discord support
     {"companion.account", "General"},  // only with the companion client
+    {"companion.cloud", "General"},
     {"display.second_screen_size", "Display/Screen layout"},
     {"title.second_screen_over", "Display/Screen layout"},
     {"title.map_corner", "Display/Screen layout"},
@@ -304,8 +305,9 @@ inline std::string ValueText(const Model& model, const NdsTitleMenuRow& row) {
     }
 }
 
-// The companion row's label, worded in English by the runner
-// (companion.cpp refresh): each wording has its key.
+// The companion rows' labels, worded in English by the runner (companion.cpp
+// refresh, cloud_label): each wording has its key; "{}" stands for an account
+// or a device name.
 inline std::string CompanionText(const std::string& label) {
     static const struct { const char* english; const char* key; } kTexts[] = {
         {"Pair with the companion app", "companion_pair"},
@@ -314,17 +316,33 @@ inline std::string CompanionText(const std::string& label) {
         {"Pairing: see the browser", "companion_browser"},
         {"Pairing failed: press to try again", "companion_failed"},
         {"Press again to unpair", "companion_confirm"},
+        {"Unpair ({})", "companion_unpair"},
+        {"Cloud save: after pairing", "cloud_off"},
+        {"Cloud save: checking", "cloud_checking"},
+        {"Cloud save: up to date", "cloud_synced"},
+        {"Cloud save: waiting to upload", "cloud_uploading"},
+        {"Load the newer save ({})", "cloud_newer"},
+        {"Press again: unsaved play is lost", "cloud_confirm"},
+        {"Cloud save: playing on {}", "cloud_elsewhere"},
+        {"Cloud save: off, the game is open twice", "cloud_locked"},
+        {"Cloud save: not on this server", "cloud_unavailable"},
     };
-    for (const auto& t : kTexts)
-        if (label == t.english) return Text(t.key, label);
-    const std::string head = "Unpair (";
-    if (label.size() > head.size() && label.compare(0, head.size(), head) == 0 &&
-        label.back() == ')') {
-        std::string text = Text("companion_unpair", "Unpair ({})");
-        const size_t at = text.find("{}");
-        if (at != std::string::npos)
-            text.replace(at, 2, label.substr(head.size(),
-                                             label.size() - head.size() - 1));
+    for (const auto& t : kTexts) {
+        const std::string english = t.english;
+        const size_t at = english.find("{}");
+        if (at == std::string::npos) {
+            if (label == english) return Text(t.key, label);
+            continue;
+        }
+        const std::string head = english.substr(0, at), tail = english.substr(at + 2);
+        if (label.size() < head.size() + tail.size() ||
+            label.compare(0, head.size(), head) != 0 ||
+            label.compare(label.size() - tail.size(), tail.size(), tail) != 0)
+            continue;
+        std::string text = Text(t.key, english);
+        const size_t slot = text.find("{}");
+        if (slot != std::string::npos)
+            text.replace(slot, 2, label.substr(head.size(), label.size() - head.size() - tail.size()));
         return text;
     }
     return label;

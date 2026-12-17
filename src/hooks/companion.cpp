@@ -29,6 +29,10 @@
 //   fighter + 312 (docs/re/battle.md): HP, MP, max HP, max MP at +0..+6, the
 //   status words +20, +24, +34, the tension +36, the letter +37 (1 = A), the
 //   Coup de Grace byte +59 and the stages +88. Layout below (BattleBlob).
+// * Cloud save (the runner's nds_companion_save_*): the save goes into play
+//   when the leader reaches the field from the title (as for "played"), and a
+//   newer save from the server is installed (with a reset) only while the
+//   game is at the boot screens or the title, where nothing is lost.
 // * Goal "played" (a per_day milestone of the pack): a save loaded, that is
 //   the leader on a field map for 3 s after the title, reported with the
 //   local day number. The server keeps one event a day and asks for a
@@ -348,10 +352,16 @@ void TickPlayed(Clock::time_point now, bool on_field) {
     // title, if the server had not heard of it. Cleared before that sync.
     static bool cleared = false;
     if (!cleared) cleared = rcomp_set_milestone("played", 0, 0) == RCOMP_OK;
-    if (bus_read_u8(kCtx + 4u) == 6u) from_title = true;
+    // Loaded from the title once per run of it (the cloud save's claim).
+    static bool in_play = false;
+    if (bus_read_u8(kCtx + 4u) == 6u) from_title = true, in_play = false;
     if (!on_field) field_since = {};
     else if (field_since == Clock::time_point{}) field_since = now;
     if (!on_field || !from_title || now - field_since < kPlayedSettle) return;
+    if (!in_play) {
+        in_play = true;
+        nds_companion_save_in_play();
+    }
     const int64_t day = LocalDay();
     if (day > 0 && day != reported) {
         // Refused (the client not ready): tried again on the next sample.
@@ -392,8 +402,12 @@ void Tick() {
                                name ? name : "");
 }
 
+// Boot screens and title: no save in play, a reset loses nothing.
+bool AtTitle() { return bus_read_u8(kCtx + 4u) == 6u; }
+
 const bool kRegistered = (nds_title_set_save_observer(OnSave),
-                          nds_companion_set_tick(Tick), true);
+                          nds_companion_set_tick(Tick),
+                          nds_companion_set_save_gate(AtTitle), true);
 
 }  // namespace
 
