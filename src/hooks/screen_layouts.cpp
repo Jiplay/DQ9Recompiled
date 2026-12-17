@@ -386,6 +386,8 @@ struct BattleHud {
 };
 
 constexpr int kResultsMaxX = 64;
+// The results' fill alpha, of 255 (75%), not Battle opacity's.
+constexpr uint32_t kResultsFill = 75 * 255 / 100;
 
 std::mutex g_hud_mutex;
 BattleHud g_hud;
@@ -804,11 +806,16 @@ int InsetOverlay(int screen, const uint32_t* pixels, int width,
         *piece_count = OverTheView(pixels, width, out, pieces);
         return 100;
     }
-    SeeThrough(pixels, width, out, Fill(kBattleOpacityId));
-    OutsideFrames(pixels, width, out);
     if (hud.results &&
         !FrameDrawn(pixels, width, hud.res_x0, hud.res_y0, hud.res_x1))
         hud.results = false;
+    // The results (experience, gold, items) shown on their own at the top
+    // stay see-through over the 3D whatever Battle opacity says.
+    const bool results_only = hud.valid && !PortraitView() &&
+                              (hud.panels == 0 || (!hud.tall && hud.results));
+    SeeThrough(pixels, width, out,
+               results_only ? kResultsFill : Fill(kBattleOpacityId));
+    OutsideFrames(pixels, width, out);
     // Until the panels are up, the whole screen (sized by the setting in
     // portrait only, as the pieces are).
     if (!hud.valid)
