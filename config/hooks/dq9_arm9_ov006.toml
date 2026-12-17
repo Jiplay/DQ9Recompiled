@@ -11,3 +11,39 @@ address = 0x02158AC4      # cmp r1, #0 (r1 = press edge; Krak Pot)
 mode = "arm"
 name = "Dq9MouseMenuTapPress"
 registers = ["r1", "sp"]
+
+# "Try your luck": the category page refreshes the item list and its page
+# count (0x0215951C) only when the cursor differs from the copy the scene's
+# step saves at s+0x35E before the keypad, which misses the pen pass. The pen
+# step's "cursor moved" branch sets the count, and the check is forced once.
+[[hook]]
+address = 0x02158B50      # ldr r0, [r4, #0x14] (r4 = scene, r2 = new cursor)
+mode = "arm"
+name = "Dq9MouseMenuKrakMoved"
+registers = ["r4", "r2"]
+
+[[hook]]
+address = 0x0215BD3C      # cmp r1, r0 (saved cursor vs cursor, r5 = scene)
+mode = "arm"
+name = "Dq9MouseMenuKrakChanged"
+registers = ["r1", "r0", "r5"]
+
+[[hook]]
+address = 0x0215C2BC      # the same, in the second copy of the page
+mode = "arm"
+name = "Dq9MouseMenuKrakChanged"
+registers = ["r1", "r0", "r5"]
+
+[[hook]]
+address = 0x0215C7E8      # the same, in the third copy of the page
+mode = "arm"
+name = "Dq9MouseMenuKrakChanged"
+registers = ["r1", "r0", "r5"]
+
+# The item list's step (0x02159564) shows the entry under the cursor on the
+# top screen (0x0215F740) on the same test, which misses the pen pass too.
+[[hook]]
+address = 0x02159588      # cmp r2, r0 (saved cursor vs cursor, r4 = scene)
+mode = "arm"
+name = "Dq9MouseMenuKrakItemChanged"
+registers = ["r2", "r0", "r4"]
