@@ -396,10 +396,12 @@ void Dq9CloseSave() { g_save_requested.store(true, std::memory_order_release); }
 // ---- The quick save, on the CPU thread --------------------------------------
 
 // Its progress: nothing, waiting for its state block, or stepping. One runs
-// at a time, the close prompt's or the autosave's (`g_run_for_close`); the
-// game itself writes the backup asynchronously and the steps only poll it,
-// so the field plays on meanwhile (the save pauses one of the field's event
-// queues, flag 0x10 of the field object, until it is done).
+// at a time, the close prompt's or the autosave's (`g_run_for_close`). The
+// game reads and writes the backup asynchronously and the steps only poll
+// it; here those transfers are done at once (Dq9BackupRead/Write), so the
+// save is over in a few field passes. Until then the save pauses one of the
+// field's event queues (flag 0x10 of the field object), which holds back the
+// camp menu, battles and doors.
 enum class SaveRun { Idle, Allocating, Stepping, StepQueued };
 SaveRun g_run = SaveRun::Idle;
 bool g_run_for_close = false;
@@ -524,6 +526,46 @@ NDS_TITLE_HOOK bool Dq9BackupJobDone() {
 // (the save's poll after the callback above), which would free someone
 // else's hold on the card.
 NDS_TITLE_HOOK bool Dq9BackupRelease() { return bus_read_u8(kBackupIdle) != 0u; }
+
+// The backup functions' state (kBackupIdle's block): the image a save builds
+// in RAM at +4 (nonzero while 0x020A9EC8 runs, when they copy into it rather
+// than touch the card), and the card's presence flag they also check.
+constexpr uint32_t kBackupImage = 0x02108E00u;
+constexpr uint32_t kCardPresent = 0x020F0DC8u;
+
+// True when a read or write of the backup is the quick save's, done here
+// on the save memory: during one of its steps, to the card itself.
+bool NativeBackupAccess(uint32_t offset, uint32_t size, const uint8_t** save) {
+    if (g_run != SaveRun::StepQueued) return false;
+    if (bus_read_u32(kBackupImage) != 0u || bus_read_u8(kCardPresent) == 0u) return false;
+    uint32_t total = 0;
+    bool dirty = false;
+    if (!nds_io_cartridge_save_snapshot(save, &total, &dirty)) return false;
+    return offset <= total && size <= total - offset;
+}
+
+// 0x02075920 (r0 = offset, r1 = destination, r2 = size): the quick save's
+// reads of the backup, copied at once; r0 = 1, as for a job started.
+NDS_TITLE_HOOK bool Dq9BackupRead(uint32_t* r0, uint32_t* r1, uint32_t* r2) {
+    const uint8_t* save = nullptr;
+    if (!NativeBackupAccess(*r0, *r2, &save)) return false;
+    for (uint32_t i = 0; i < *r2; ++i) bus_write_u8(*r1 + i, save[*r0 + i]);
+    *r0 = 1u;
+    return true;
+}
+
+// 0x02075ADC (r0 = offset, r1 = source, r2 = size): the quick save's writes,
+// the same way, handed to the save file right away.
+NDS_TITLE_HOOK bool Dq9BackupWrite(uint32_t* r0, uint32_t* r1, uint32_t* r2) {
+    const uint8_t* save = nullptr;
+    if (!NativeBackupAccess(*r0, *r2, &save)) return false;
+    std::vector<uint8_t> data(*r2);
+    for (uint32_t i = 0; i < *r2; ++i) data[i] = bus_read_u8(*r1 + i);
+    nds_io_cartridge_save_patch(*r0, data.data(), *r2);
+    nds_io_cartridge_save_commit();
+    *r0 = 1u;
+    return true;
+}
 
 // The card library's common data (0x020D05FC's literal): bit 4 of its word
 // 69 is set while a backup job runs (0x020CFFAC).

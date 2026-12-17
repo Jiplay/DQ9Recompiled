@@ -810,6 +810,28 @@ name = "Dq9BackupRelease"
 on_true = "return"
 on_false = "continue"
 
+# The backup read 0x02075920 (r0 = offset, r1 = destination, r2 = size,
+# r3 = 1 asynchronous) and write 0x02075ADC (r0 = offset, r1 = source,
+# r2 = size, r3 = 1): during a step of the close prompt's or the autosave's
+# quick save, done at once on the save memory, r0 = 1. The step's next poll
+# finds no job running, and the save takes a few frames instead of seconds
+# of emulated card transfers. Handlers: src/hooks/close_guard.cpp.
+[[hook]]
+address = 0x02075920      # function entry
+mode = "arm"
+name = "Dq9BackupRead"
+registers = ["r0", "r1", "r2"]
+on_true = "return"
+on_false = "continue"
+
+[[hook]]
+address = 0x02075ADC      # function entry
+mode = "arm"
+name = "Dq9BackupWrite"
+registers = ["r0", "r1", "r2"]
+on_true = "return"
+on_false = "continue"
+
 [[hook]]
 address = 0x020AA928      # bl 0x02075ADC (r1 = mgr, r2 = 0xA0)
 mode = "arm"
