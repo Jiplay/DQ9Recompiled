@@ -104,14 +104,15 @@ bool InsetBelow() { return g_battle_at_swap.load(std::memory_order_relaxed); }
 // the Alchenomicon instead) routes engine A, the pot's 3D, to the top LCD,
 // which would make it the main screen: its menus are on the touchscreen, so
 // that one stays the main screen. Overlay 6 stays loaded after the pot
-// closes, so only while engine A is on top (InBattle's test). Judged at the
-// swap and debounced, as the wide layout: a frame that tests otherwise
-// flipped the screens.
-std::atomic<bool> g_krak_pot_at_swap{false};
-constexpr int kKrakPotSettleSwaps = 8;
+// closes, so only while engine A is on top (InBattle's test). The Attributes
+// page (dq9::AttributesPage) is the same: its menu is on the touchscreen too.
+// Judged at the swap and debounced, as the wide layout: a frame that tests
+// otherwise flipped the screens.
+std::atomic<bool> g_touch_main_at_swap{false};
+constexpr int kTouchMainSettleSwaps = 8;
 
 int MainScreen() {
-    return g_krak_pot_at_swap.load(std::memory_order_relaxed) ? 1 : -1;
+    return g_touch_main_at_swap.load(std::memory_order_relaxed) ? 1 : -1;
 }
 
 constexpr int kBeside = 0;
@@ -856,12 +857,13 @@ void SampleScreenLayout() {
     constexpr int kKrakPotOverlay = 6, kRecordsOverlay = 8;
     const bool krak_pot = battle && LoadedOverlay(0) == kKrakPotOverlay &&
                           LoadedOverlay(1) != kRecordsOverlay;
-    static int krak_changed_swaps = 0;
-    if (krak_pot == g_krak_pot_at_swap.load(std::memory_order_relaxed)) {
-        krak_changed_swaps = 0;
-    } else if (++krak_changed_swaps >= kKrakPotSettleSwaps) {
-        krak_changed_swaps = 0;
-        g_krak_pot_at_swap.store(krak_pot, std::memory_order_relaxed);
+    const bool touch_main = krak_pot || AttributesPage();
+    static int touch_changed_swaps = 0;
+    if (touch_main == g_touch_main_at_swap.load(std::memory_order_relaxed)) {
+        touch_changed_swaps = 0;
+    } else if (++touch_changed_swaps >= kTouchMainSettleSwaps) {
+        touch_changed_swaps = 0;
+        g_touch_main_at_swap.store(touch_main, std::memory_order_relaxed);
     }
     g_battle_at_swap.store(battle, std::memory_order_relaxed);
     const bool running = GameModeRunning();

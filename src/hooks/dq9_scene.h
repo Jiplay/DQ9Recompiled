@@ -222,18 +222,25 @@ inline bool RecordsPage() {
 // The Attributes page (camp menu > Attributes) loads overlay 4 in slot 0,
 // the title's overlay, with BG1CNT 0x1D00 (BG2 0x1E09/0x1E0A, BG3 0x1F0B);
 // the title screen has 0x0004 / 0x0104 / 0x0105 there.
+inline bool AttributesPage() {
+    constexpr uint32_t kFieldSlot = 0;
+    constexpr int kAttributesOverlay = 4;
+    constexpr uint32_t kBg1cntA = 0x0400000A;
+    constexpr uint16_t kAttributesBg1 = 0x1D00;
+    return bus_read_u16(kBg1cntA) == kAttributesBg1 &&
+           LoadedOverlay(kFieldSlot) == kAttributesOverlay;
+}
+
 inline bool CharacterPage() {
     constexpr uint32_t kFieldSlot = 0;
     constexpr uint32_t kMenuSlot = 1;
-    constexpr int kAttributesOverlay = 4;
     constexpr int kEquipmentOverlay = 5;
     constexpr int kCreationOverlay = 9;
     constexpr uint32_t kBg1cntA = 0x0400000A;
     constexpr uint16_t kPageBg1 = 0x1D03;
     constexpr uint16_t kAttributesBg1 = 0x1D00;
     const uint16_t bg1 = bus_read_u16(kBg1cntA);
-    if (bg1 == kAttributesBg1)
-        return LoadedOverlay(kFieldSlot) == kAttributesOverlay;
+    if (bg1 == kAttributesBg1) return AttributesPage();
     if (bg1 != kPageBg1) return false;
     return LoadedOverlay(kFieldSlot) == kEquipmentOverlay ||
            LoadedOverlay(kMenuSlot) == kCreationOverlay;
