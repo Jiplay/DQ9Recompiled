@@ -100,6 +100,20 @@ int StackedGap() { return dq9::MoviePlaying() ? kMovieGap : 0; }
 // like the title, since the overlay slots are inconsistent mid-load.
 bool InsetBelow() { return g_battle_at_swap.load(std::memory_order_relaxed); }
 
+// The Krak Pot (overlay 6 in slot 0; with the records overlay in slot 1 it is
+// the Alchenomicon instead) routes engine A, the pot's 3D, to the top LCD,
+// which would make it the main screen: its menus are on the touchscreen, so
+// that one stays the main screen. Overlay 6 stays loaded after the pot
+// closes, so only while engine A is on top (InBattle's test). Judged at the
+// swap and debounced, as the wide layout: a frame that tests otherwise
+// flipped the screens.
+std::atomic<bool> g_krak_pot_at_swap{false};
+constexpr int kKrakPotSettleSwaps = 8;
+
+int MainScreen() {
+    return g_krak_pot_at_swap.load(std::memory_order_relaxed) ? 1 : -1;
+}
+
 constexpr int kBeside = 0;
 constexpr int kOver = 1;
 constexpr const char* kPlaceChoices[] = {"Beside", "Over"};
@@ -822,6 +836,7 @@ const bool kRegistered = (nds_title_set_stacked_layout_query(Wanted),
                           nds_title_set_inset_below_query(InsetBelow),
                           nds_title_set_inset_overlay_query(InsetOverlay),
                           nds_title_set_inset_corner_query(InsetCorner),
+                          nds_title_set_main_screen_query(MainScreen),
                           true);
 
 }  // namespace
@@ -831,6 +846,16 @@ namespace dq9 {
 void SampleScreenLayout() {
     g_title_at_swap.store(TitleScreen(), std::memory_order_relaxed);
     const bool battle = InBattle();
+    constexpr int kKrakPotOverlay = 6, kRecordsOverlay = 8;
+    const bool krak_pot = battle && LoadedOverlay(0) == kKrakPotOverlay &&
+                          LoadedOverlay(1) != kRecordsOverlay;
+    static int krak_changed_swaps = 0;
+    if (krak_pot == g_krak_pot_at_swap.load(std::memory_order_relaxed)) {
+        krak_changed_swaps = 0;
+    } else if (++krak_changed_swaps >= kKrakPotSettleSwaps) {
+        krak_changed_swaps = 0;
+        g_krak_pot_at_swap.store(krak_pot, std::memory_order_relaxed);
+    }
     g_battle_at_swap.store(battle, std::memory_order_relaxed);
     const bool running = GameModeRunning();
     // The records pages and the Krak Pot also route engine A to the top LCD,
