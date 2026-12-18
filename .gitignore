@@ -12,6 +12,11 @@
 *.sav
 *.log
 
+# What a developer launch (--interactive, --serve) writes to the working
+# folder: the generated network identity and the companion app's state.
+/bios/
+/companion/
+
 # Runner performance logs (machine-specific).
 performance-*.jsonl
 
