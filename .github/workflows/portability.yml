@@ -100,7 +100,10 @@ jobs:
           patches=(patches/ndsrecomp-*.patch)
           files=""
           if [ ${#patches[@]} -gt 0 ]; then
-            files=$(sed -n 's|^+++ b/\(runner/src/[^ ]*\.cpp\)$|\1|p' "${patches[@]}" | sort -u)
+            # Not runner/src/plume/: it needs the Plume SDK that only the
+            # runner build fetches. _build.yml compiles it on every platform.
+            files=$(sed -n 's|^+++ b/\(runner/src/[^ ]*\.cpp\)$|\1|p' "${patches[@]}" \
+                    | grep -v '^runner/src/plume/' | sort -u || true)
           fi
           if [ -z "$files" ]; then echo "no patched runner files"; exit 0; fi
           # The toml++ header the runner build downloads at configure time
