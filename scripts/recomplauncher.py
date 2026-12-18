@@ -7,7 +7,7 @@ portable.txt. The manifest names that folder {data}; this fills it in.
 import json
 from pathlib import Path
 
-APP = "DQ9Recompiled"
+APP = "DQ9Extended"  # the data folder (game.toml app_name)
 
 
 def stage_manifest(destination, is_windows, is_macos=False):
@@ -21,8 +21,8 @@ def stage_manifest(destination, is_windows, is_macos=False):
         data = "{local}/" + APP
     manifest = json.loads(source.read_text(encoding="utf-8").replace("{data}", data))
     if is_macos:
-        # The manifest sits in the signed .app's Contents/MacOS, which must
-        # stay unchanged: the prepared copy and the logs go to the data
+        # The manifest sits in the signed .app's Contents/Resources, which
+        # must stay unchanged: the prepared copy and the logs go to the data
         # directory instead.
         content = "{install}/assets/recomplauncher"
         text = json.dumps(manifest).replace(content, data + "/assets/recomplauncher")

@@ -228,12 +228,14 @@ def build_app(app_path, version):
     shutil.copy2(src, exe)
     os.chmod(exe, 0o755)
 
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from recomplauncher import stage_manifest
-    stage_manifest(macos_dir, is_windows=False, is_macos=True)
-
     for name in FILES_IN_RESOURCES:
         shutil.copy2(os.path.join(ROOT, name), resources)
+    # In Resources, not next to the executable: codesign takes every file in
+    # Contents/MacOS for code, and a JSON there leaves the app's signature
+    # broken (codesign --verify --strict fails).
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from recomplauncher import stage_manifest
+    stage_manifest(resources, is_windows=False, is_macos=True)
     has_icon = write_icon(resources)
     frameworks = os.path.join(contents, "Frameworks")
     moltenvk = bundle_moltenvk(resources)
@@ -245,6 +247,9 @@ def build_app(app_path, version):
     # over relinked dylibs. Fatal on failure: on arm64 the result would not
     # run.
     run(["codesign", "--force", "--deep", "--sign", "-", app_path])
+    # A file codesign could not seal (one in Contents/MacOS that is not code)
+    # leaves a signature macOS rejects: stop here rather than ship it.
+    run(["codesign", "--verify", "--deep", "--strict", app_path])
 
 
 def build_dmg(app_path, dmg_path, volume_name):
