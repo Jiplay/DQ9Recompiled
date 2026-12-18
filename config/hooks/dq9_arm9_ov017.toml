@@ -176,3 +176,17 @@ mode = "arm"
 name = "Dq9AppearanceKeepOverlay"
 on_true = "jump"
 jump_address = 0x021C1A54 # mov r0, #1 ; bl 0x020A1F5C
+
+# Detailed models: the field's monster loader (0x021A28A8) reads each of the
+# map's monsters' <code>_f.mon, finds its .cchr ([sp+0x28]) and decompresses
+# it into the monster heap. With the setting on, the hook gives it instead
+# the same .cchr with the battle model, already decompressed in title RAM,
+# in [sp+0x1C] / [sp+0x20], and goes on past the decompression.
+# Handler: src/hooks/detailed_models.cpp.
+[[hook]]
+address = 0x021A2A24      # ldr r1, [sp, #0x28] ; mov r0, r7 ; bl 0x02075664 (r9 = index)
+mode = "arm"
+name = "Dq9DetailedMonster"
+registers = ["r9", "sp"]
+on_true = "jump"
+jump_address = 0x021A2A4C # mov r0, #0xB0 ; mla r0, r9, r0, r8 (decompressed)
