@@ -382,6 +382,74 @@ NDS_TITLE_HOOK void Dq9MouseMenuRecordsRedraw(uint32_t* flags) {
     if (*flags == 0u) *flags = 1u;
 }
 
+// The Krak Pot's "Try your luck" categories: see
+// config/hooks/dq9_arm9_ov006.toml. The scene's own step saves the cursor at
+// s+0x35E before the keypad moves it, and the category page refreshes the
+// item list and its page count only when the cursor differs from that copy.
+// A pen pass moves the cursor after that check, and the next frame's step
+// copies it again, so the change goes unseen.
+
+namespace {
+constexpr uint32_t kKrakCursor = 0x362u;    // s16, category entry (91 + n)
+constexpr uint32_t kKrakItemCursor = 0x364u;  // s16, entry in the item list
+constexpr uint32_t kKrakCounts = 0x50u;     // u32 -> u16 item count per category
+constexpr uint32_t kKrakPage = 0x388u;      // u8
+constexpr uint32_t kKrakPages = 0x389u;     // u8
+constexpr int kKrakFirst = 91, kKrakCategories = 12;
+// The scene whose pen pass moved the category cursor (0 when none).
+uint32_t g_krak_moved = 0;
+// The same for the item list's cursor, whose move the top screen's item
+// info misses the same way (0x02159564).
+uint32_t g_krak_item_moved = 0;
+}  // namespace
+
+// At 0x02158B50, in the scene's pen step: the press moved the cursor (r4 the
+// scene, r2 the new entry). On the categories, set the page count now, as
+// 0x0215951C does (8 items a page): a click also chooses in this frame, and
+// the list it opens keeps the count it finds. The next check redraws the
+// list (Dq9MouseMenuKrakChanged). On the item list, the next check shows the
+// entry on the top screen (Dq9MouseMenuKrakItemChanged).
+NDS_TITLE_HOOK void Dq9MouseMenuKrakMoved(uint32_t* scene, uint32_t* entry) {
+    if (!Enabled()) return;
+    const uint32_t s = *scene;
+    const uint32_t cursor = bus_read_u32(s + 0x44u);
+    if (cursor == s + kKrakItemCursor) {
+        g_krak_item_moved = s;
+        return;
+    }
+    if (cursor != s + kKrakCursor) return;
+    const int n = static_cast<int16_t>(*entry) - kKrakFirst;
+    const uint32_t counts = bus_read_u32(s + kKrakCounts);
+    if (n < 0 || n >= kKrakCategories || counts == 0u) return;
+    const int items = bus_read_u16(counts + 2u * static_cast<uint32_t>(n));
+    const int pages = (items + 7) / 8;
+    bus_write_u8(s + kKrakPage, 0u);
+    bus_write_u8(s + kKrakPages, static_cast<uint8_t>(pages > 0 ? pages : 1));
+    g_krak_moved = s;
+}
+
+// Before `cmp r1, r0` on the categories (r1 the saved cursor, r0 the cursor,
+// r5 the scene): after a pen pass moved the cursor, make them differ so the
+// list and its page count are redrawn, as for the keypad.
+NDS_TITLE_HOOK void Dq9MouseMenuKrakChanged(uint32_t* saved, uint32_t* cursor,
+                                            uint32_t* scene) {
+    if (g_krak_moved == 0 || g_krak_moved != *scene) return;
+    g_krak_moved = 0;
+    *saved = *cursor + 1u;
+}
+
+// Before `cmp r2, r0` at 0x02159588 (the item list's step: r2 the saved
+// cursor, r0 the cursor, r4 the scene): after a pen pass moved the cursor,
+// make them differ so the top screen shows the entry, as for the keypad
+// (0x0215F740).
+NDS_TITLE_HOOK void Dq9MouseMenuKrakItemChanged(uint32_t* saved,
+                                                uint32_t* cursor,
+                                                uint32_t* scene) {
+    if (g_krak_item_moved == 0 || g_krak_item_moved != *scene) return;
+    g_krak_item_moved = 0;
+    *saved = *cursor + 1u;
+}
+
 // Character creation: see config/hooks/dq9_arm9_ov009.toml.
 //
 // Off for now: the hover applies the entry under the mouse at once (gender,
@@ -1012,6 +1080,11 @@ bool MonsterListTop(uint32_t* held) {
 // (quit_to_title.cpp).
 void Dq9PowerOffScreenInput(uint32_t keys);
 
+// The field's state for the confirmation before closing the game and for
+// the autosave (close_guard.cpp), sampled here every frame: the prompter runs
+// on the frontend's thread, which cannot read guest RAM.
+void Dq9CloseGuard(bool box_up);
+
 // Before `strh r0, [r5]` at 0x0201232C (the pad update): r0 = keys held this
 // frame. A fresh click on the top screen while a message box is up adds A for
 // this one frame (the next frame's update drops it again).
@@ -1021,6 +1094,9 @@ NDS_TITLE_HOOK void Dq9MessageTopClick(uint32_t* held) {
     const uint32_t owner = bus_read_u32(kMessageOwner);
     const uint32_t messages = owner != 0 ? bus_read_u32(owner + 28u) : 0u;
     const bool box_up = messages != 0 && bus_read_u32(messages + 2456u) != 0;
+    // The close prompt's and the autosave's view of the game, every frame
+    // (close_guard.cpp).
+    Dq9CloseGuard(box_up);
     // A new right click advances a box that has finished printing, as in the
     // dialogues (Dq9TextAdvanceRightClick, text_instant.cpp, sets the
     // manager's advance flag, and Dq9TextInstant prints the text at once

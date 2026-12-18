@@ -5,3 +5,7 @@
 [submodule "recomp-net"]
 	path = ext/recomp-net
 	url = https://github.com/RetroPortingToolKit/recomp-net.git
+[submodule "ext/recomp-companion"]
+	path = ext/recomp-companion
+	url = https://github.com/birabittoh/recomp-companion.git
+	branch = dq9

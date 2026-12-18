@@ -778,6 +778,60 @@ registers = ["r0"]
 # Save: 0x020A9EC8 builds the image (state machine 0x020AAD2C writes it to
 # EEPROM [0x10, 0x6FF4) and the backup copy at 0x8010). Load: 0x020AAF94
 # and 0x020AB324 (from ov31) copy the block back into mgr.
+#
+# Every save (the church's, the camp menu's quick save, the close prompt's
+# and the autosave) builds its image here, once: the time since the last
+# save starts again from this point. Handler: src/hooks/close_guard.cpp.
+[[hook]]
+address = 0x020A9EC8      # function entry (the save image is built)
+mode = "arm"
+name = "Dq9SaveBuilt"
+
+# The backup's asynchronous reads and writes (0x02075920, 0x02075ADC with
+# r3 = 1) hold the card lock (id at 0x02108DFE, byte 0x02108DFC 0 while
+# held) until the caller polls them done and releases it, 0x02075CC8. A save
+# the field plays on through (the autosave) polls once per field pass, but a
+# file the field loads meanwhile waits for that lock in a loop, and the pass
+# never comes. So the job's completion callback (a no-op) releases the lock
+# itself while such a save waits, and the release does nothing once the lock
+# is free. Handlers: src/hooks/close_guard.cpp.
+[[hook]]
+address = 0x020758B4      # bx lr (the backup jobs' callback)
+mode = "arm"
+name = "Dq9BackupJobDone"
+on_true = "jump"
+jump_address = 0x02075CC8 # the release, returning to the callback's caller
+on_false = "continue"
+
+[[hook]]
+address = 0x02075CC8      # function entry, before push {r3, lr}
+mode = "arm"
+name = "Dq9BackupRelease"
+on_true = "return"
+on_false = "continue"
+
+# The backup read 0x02075920 (r0 = offset, r1 = destination, r2 = size,
+# r3 = 1 asynchronous) and write 0x02075ADC (r0 = offset, r1 = source,
+# r2 = size, r3 = 1): during a step of the close prompt's or the autosave's
+# quick save, done at once on the save memory, r0 = 1. The step's next poll
+# finds no job running, and the save takes a few frames instead of seconds
+# of emulated card transfers. Handlers: src/hooks/close_guard.cpp.
+[[hook]]
+address = 0x02075920      # function entry
+mode = "arm"
+name = "Dq9BackupRead"
+registers = ["r0", "r1", "r2"]
+on_true = "return"
+on_false = "continue"
+
+[[hook]]
+address = 0x02075ADC      # function entry
+mode = "arm"
+name = "Dq9BackupWrite"
+registers = ["r0", "r1", "r2"]
+on_true = "return"
+on_false = "continue"
+
 [[hook]]
 address = 0x020AA928      # bl 0x02075ADC (r1 = mgr, r2 = 0xA0)
 mode = "arm"
@@ -811,6 +865,21 @@ name = "Dq9RecentLoad"
 address = 0x020AB4D4      # bl 0x02001A40 (0x330 bytes), after the quests' load
 mode = "arm"
 name = "Dq9RecentLoad"
+
+# Before a load builds the characters: gear a character's gender cannot
+# wear goes to the bag, the hero's gendered accolades follow the gender.
+# Handler: src/hooks/appearance_edit.cpp.
+[[hook]]
+address = 0x020AB0D8      # bl 0x020A95B4 (r0 = the save section)
+mode = "arm"
+name = "Dq9LoadMatchGender"
+registers = ["r0"]
+
+[[hook]]
+address = 0x020AB494      # bl 0x020A95B4 (r0 = the save section)
+mode = "arm"
+name = "Dq9LoadMatchGender"
+registers = ["r0"]
 
 # Gathering spots after a Continue. The spots live in the save (100 words at
 # save + 0x5CDC: countdown, item mask, interval...). When the field starts

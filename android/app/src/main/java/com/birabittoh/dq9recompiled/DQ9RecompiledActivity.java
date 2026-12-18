@@ -35,15 +35,30 @@ public class DQ9RecompiledActivity extends SDLActivity {
     static native void nativeSecondDisplaySurface(Surface surface, int width, int height);
     static native void nativeSecondDisplayTouch(int action, float x, float y,
                                                 int width, int height);
+    static native void nativeSecondDisplayPresent(boolean present);
 
-    /** From the runner's thread: look for a second panel for the bottom screen. */
-    public void startSecondDisplay() {
+    /**
+     * From the runner's thread: look for a second panel for the bottom
+     * screen, and use it while `enabled`.
+     */
+    public void startSecondDisplay(final boolean enabled) {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 if (secondDisplay == null)
                     secondDisplay = new SecondDisplay(DQ9RecompiledActivity.this);
+                secondDisplay.setEnabled(enabled);
                 secondDisplay.start();
+            }
+        });
+    }
+
+    /** From the runner's thread: the player's choice to use the second panel. */
+    public void setSecondDisplayEnabled(final boolean enabled) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (secondDisplay != null) secondDisplay.setEnabled(enabled);
             }
         });
     }

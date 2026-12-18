@@ -30,7 +30,9 @@ import java.lang.reflect.Method;
  * the bottom LCD into it with the same GPU device as the main window.
  *
  * Everything follows what DisplayManager reports; every display is logged so
- * a log from a device answers what it has. The window never takes focus, so
+ * a log from a device answers what it has. Whether there is a panel to use
+ * goes to the runner (it offers the setting that turns this off only then),
+ * whether or not it is in use. The window never takes focus, so
  * a gamepad keeps driving the activity. All methods run on the UI thread.
  */
 final class SecondDisplay implements DisplayManager.DisplayListener {
@@ -45,6 +47,8 @@ final class SecondDisplay implements DisplayManager.DisplayListener {
     private BottomPresentation presentation;
     private boolean started;
     private boolean resumed = true;
+    private boolean enabled = true;
+    private Boolean reportedPresent;
 
     SecondDisplay(Activity activity) {
         this.activity = activity;
@@ -59,11 +63,20 @@ final class SecondDisplay implements DisplayManager.DisplayListener {
         update();
     }
 
+    // Off: the game keeps to its own display, a second one stays free.
+    void setEnabled(boolean enabled) {
+        if (this.enabled == enabled) return;
+        this.enabled = enabled;
+        Log.i(TAG, "second display: " + (enabled ? "on" : "off"));
+        update();
+    }
+
     void stop() {
         if (!started) return;
         started = false;
         displays.unregisterDisplayListener(this);
         dismiss();
+        reportedPresent = null;
     }
 
     // The surface goes before SDL pauses the runner, which still has to let
@@ -145,7 +158,13 @@ final class SecondDisplay implements DisplayManager.DisplayListener {
             dismiss();
             return;
         }
-        final Display target = pick();
+        final Display found = pick();
+        final boolean present = found != null;
+        if (reportedPresent == null || reportedPresent != present) {
+            reportedPresent = present;
+            DQ9RecompiledActivity.nativeSecondDisplayPresent(present);
+        }
+        final Display target = enabled ? found : null;
         if (presentation != null) {
             if (target != null
                     && presentation.getDisplay().getDisplayId() == target.getDisplayId())

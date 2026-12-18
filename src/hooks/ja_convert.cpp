@@ -265,12 +265,15 @@ std::string FolderSha1(const fs::path& dir) {
     return s.substr(at + 9, 40);
 }
 
-bool LinkOrCopy(const fs::path& from, const fs::path& to) {
+// A hard link, else the bytes written out. Android's shared storage (FUSE)
+// takes no hard links, and the NDK libc++'s fs::copy_file only uses
+// sendfile(), which some devices' kernels refuse there.
+bool LinkOrWrite(const fs::path& from, const fs::path& to, const Bytes& data) {
     std::error_code ec;
     fs::create_directories(to.parent_path(), ec);
     fs::create_hard_link(from, to, ec);
     if (!ec) return true;
-    return fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
+    return WriteFile(to, data.data(), data.size());
 }
 
 bool Build(const Plan& plan, const fs::path& source, const fs::path& out,
@@ -338,7 +341,7 @@ bool Build(const Plan& plan, const fs::path& source, const fs::path& out,
             return Fail(error, f.path + " does not come out as the plan says (is "
                                         "this the Japanese ROM it was made for?)");
         const fs::path dest = out / fs::path(f.path);
-        if (whole ? !LinkOrCopy(source / fs::path(*whole), dest)
+        if (whole ? !LinkOrWrite(source / fs::path(*whole), dest, data)
                   : !WriteFile(dest, data.data(), data.size()))
             return Fail(error, "cannot write " + dest.string());
         nds_progress_step(done + 1, plan.files.size());

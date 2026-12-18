@@ -82,12 +82,14 @@ int GuestOfCharacter(uint32_t chr) {
     return chr ? GuestOfRecord(bus_read_u32(chr + 340)) : -1;
 }
 
-// Texture pages 1..31 (melonDS::kTexPages), guest i on page i + 1; the
+// Texture pages 1..30 (melonDS::kTexPages), guest i on page i + 1; the
 // page in POLYGON_ATTR bits 21-23 and 30-31 (melonDS::TexPageAttrBits).
-constexpr uint32_t kTexPages = 32;
+// Page 31 is the field monsters' (detailed_models.cpp), never a guest's.
+constexpr uint32_t kMonsterPage = 31;
 uint32_t PageAttrBits(uint32_t page) {
     return ((page & 7u) << 21) | ((page & 0x18u) << 27);
 }
+uint32_t PageOfAttr(uint32_t attr) { return ((attr >> 21) & 7u) | ((attr >> 27) & 0x18u); }
 constexpr uint32_t kPageAttrMask = (7u << 21) | (3u << 30);
 
 // The texture and palette VRAM a guest's parts got (0x0207DE58: the part
@@ -117,7 +119,7 @@ void CaptureTextures(int i) {
         }
     }
     const uint32_t page = static_cast<uint32_t>(i) + 1;
-    if (page >= kTexPages || tex.hi <= tex.lo) return;
+    if (page >= kMonsterPage || tex.hi <= tex.lo) return;
     if (pal.hi <= pal.lo) pal = {0, 0};
     const bool ok = nds_gpu3d_texture_page_capture(page, tex.lo, tex.hi - tex.lo,
                                                    pal.lo, pal.hi - pal.lo);
@@ -263,7 +265,7 @@ NDS_TITLE_HOOK void Dq9InnGuestDraw(uint32_t* r1) {
     const int i = GuestOfCharacter(*r1);
     if (i < 0) return;
     SelectGuest(i);
-    bus_write_u32(kDrawing, static_cast<uint32_t>(i) + 1 < kTexPages ? i + 1 : 0);
+    bus_write_u32(kDrawing, static_cast<uint32_t>(i) + 1 < kMonsterPage ? i + 1 : 0);
 }
 
 // 0x020409B0, back from that draw.
@@ -275,11 +277,13 @@ NDS_TITLE_HOOK void Dq9InnGuestDrawEnd() {
 // NNS G3D's material send (0x020B45F0 at 0x020B49CC, 0x020B6704 at
 // 0x020B67C8), just before it packs DIF_AMB, SPE_EMI and POLYGON_ATTR from
 // the material's result (r5 / r4, POLYGON_ATTR at +0xC): while a guest is
-// drawn, its texture page goes into the attribute's unused bits.
+// drawn, its texture page goes into the attribute's unused bits. The field
+// monsters' page comes from their own materials and stays.
 NDS_TITLE_HOOK void Dq9InnGuestMaterial(uint32_t* mat) {
     if (!nds_bus_title_ram_contains(kRam)) return;
     const uint32_t page = bus_read_u32(kDrawing);
     const uint32_t attr = bus_read_u32(*mat + 0xC);
+    if (!page && PageOfAttr(attr) == kMonsterPage) return;
     const uint32_t tagged = (attr & ~kPageAttrMask) | PageAttrBits(page);
     if (tagged != attr) bus_write_u32(*mat + 0xC, tagged);
 }

@@ -30,8 +30,9 @@
 // columns of two in the bottom corners, in the party's order (down the left
 // column, then the right), without the wood around them: whole
 // while someone chooses commands, only their names and HP/MP while the
-// actions play. Display > Battle stats pos. puts those (the actions' only)
-// in one column in the bottom-left or bottom-right corner instead. A submenu across the panels (spells, items) goes between the
+// actions play. Display > Battle stats pos. puts those in one column in the
+// bottom-left or bottom-right corner instead, in both phases (Center keeps
+// the two columns). A submenu across the panels (spells, items) goes between the
 // columns on its own, the panels keeping what is left of it (one piece with
 // them when it covers their names too); a window with no panels (the results) goes at the top in
 // the middle. Only what is inside the panels' and windows' white frames is
@@ -99,6 +100,21 @@ int StackedGap() { return dq9::MoviePlaying() ? kMovieGap : 0; }
 // Called once per presented frame on the frontend thread. Judged at the swap
 // like the title, since the overlay slots are inconsistent mid-load.
 bool InsetBelow() { return g_battle_at_swap.load(std::memory_order_relaxed); }
+
+// The Krak Pot (overlay 6 in slot 0; with the records overlay in slot 1 it is
+// the Alchenomicon instead) routes engine A, the pot's 3D, to the top LCD,
+// which would make it the main screen: its menus are on the touchscreen, so
+// that one stays the main screen. Overlay 6 stays loaded after the pot
+// closes, so only while engine A is on top (InBattle's test). The Attributes
+// page (dq9::AttributesPage) is the same: its menu is on the touchscreen too.
+// Judged at the swap and debounced, as the wide layout: a frame that tests
+// otherwise flipped the screens.
+std::atomic<bool> g_touch_main_at_swap{false};
+constexpr int kTouchMainSettleSwaps = 8;
+
+int MainScreen() {
+    return g_touch_main_at_swap.load(std::memory_order_relaxed) ? 1 : -1;
+}
 
 constexpr int kBeside = 0;
 constexpr int kOver = 1;
@@ -372,6 +388,8 @@ struct BattleHud {
 };
 
 constexpr int kResultsMaxX = 64;
+// The results' fill alpha, of 255 (75%), not Battle opacity's.
+constexpr uint32_t kResultsFill = 75 * 255 / 100;
 
 std::mutex g_hud_mutex;
 BattleHud g_hud;
@@ -418,7 +436,9 @@ BattleHud ReadBattleHud() {
     int opened = 0;
     for (uint32_t i = 0; i < 7; ++i) {
         const uint32_t window = m + 644 + 224 * i;
-        if ((bus_read_u8(window + 197) & 1) == 0) continue;
+        // Bit 0x20: open but hidden (the skill's description while its target
+        // is chosen), the panels showing through it.
+        if ((bus_read_u8(window + 197) & 0x21) != 1) continue;
         const int w = static_cast<int16_t>(bus_read_u16(window + 168)) * 8;
         const int h = static_cast<int16_t>(bus_read_u16(window + 170)) * 8;
         const int x = static_cast<int16_t>(bus_read_u16(window + 172)) * 8;
@@ -580,7 +600,8 @@ int CutBattleHud(const BattleHud& hud, NdsTitleInsetPiece* pieces) {
     const bool submenu = hud.across && hud.tall && hud.sub_x0 >= kMinSubmenuX;
     if (hud.across && hud.tall && !submenu) {
         // A window across the panels that is not a submenu, or covers their
-        // names too: all of it in one piece, so its windows stay whole.
+        // names too: all of it in one piece, so its windows stay whole, at
+        // the bottom in the middle as the chooser's panel.
         int top = hud.panel_y[0], bottom = hud.panel_y[0] + hud.panel_h[0];
         for (int i = 1; i < hud.panels; ++i) {
             top = std::min(top, hud.panel_y[i]);
@@ -589,78 +610,100 @@ int CutBattleHud(const BattleHud& hud, NdsTitleInsetPiece* pieces) {
         top = std::min(top, hud.win_y0);
         bottom = std::max(bottom, hud.win_y1);
         const float h = float(bottom - top);
-        add(0, float(top), 256, h, kLeft,
+        add(0, float(top), 256, h, (nds_title_wide_width() - 256 * half) / 2,
             float(nds_title_wide_height()) - h * half - kGap - raise, half);
         return n;
     }
-    // Two columns of up to two panels each, one in each bottom corner, the
-    // party's order down the left column then the right, each column
-    // standing on the bottom edge.
-    // A submenu (spells, items) is cut out on its own, between the columns,
-    // and the panels it covered keep only what is left of it: the chooser's
-    // name and commands, the others' names and HP/MP.
+    // While someone chooses commands, the chooser's panel stands at the
+    // bottom in the middle, with the windows it opens (spells, items, the
+    // target) as they stand beside it on the DS, so the eyes stay there.
+    // The others' panels go in one column on the Battle stats pos. side, or in
+    // two columns, one in each bottom corner (Center, or a submenu open), the
+    // party's order down the left column then the right, each column standing
+    // on the bottom edge; they keep only their name and HP/MP (and their right
+    // edge), what a submenu beside them leaves.
+    int chooser = -1;
+    if (hud.tall)
+        for (int i = 0; i < hud.panels && chooser < 0; ++i)
+            if (hud.panel_tall[i]) chooser = i;
+    // How much of a panel is shown: up to the submenu's windows beside it
+    // (the items' list reaches further left than its description).
     const auto panel_w = [&](int i) {
-        if (!submenu) return hud.tall ? 256 : 119 + 15;
-        // Up to the submenu's windows beside it (the items' list reaches
-        // further left than its description).
+        if (!submenu) return i == chooser ? 256 : 119 + 15;
         int cut = 256;
         for (int s = 0; s < hud.subs; ++s)
             if (hud.sub_rect[s][1] < hud.panel_y[i] + hud.panel_h[i] &&
                 hud.sub_rect[s][3] > hud.panel_y[i])
                 cut = std::min(cut, hud.sub_rect[s][0]);
-        return hud.panel_tall[i] ? cut : std::min(cut, 119);
+        return i == chooser ? cut : std::min(cut, 119);
     };
-    // The actions, with Battle stats pos. at Left or Right: all the panels in
-    // one column on that side.
+    int others[4]{};
+    int count = 0;
+    for (int i = 0; i < hud.panels; ++i)
+        if (i != chooser) others[count++] = i;
+    // Battle stats pos. at Left or Right: all the panels in one column on that
+    // side, while the actions play and while commands are chosen alike. Center
+    // keeps the two columns. A submenu open beside them keeps the two columns.
     const int stats = nds_title_setting_value(kBattleStatsPosId);
-    const bool one_column = !submenu && !hud.tall && stats != kStatsCenter;
+    const bool one_column = !submenu && stats != kStatsCenter;
     const int per_column = one_column ? 4 : 2;
-    for (int column = 0; column * per_column < hud.panels; ++column) {
+    for (int column = 0; column * per_column < count; ++column) {
         const int first = column * per_column;
-        const int last = std::min(first + per_column, hud.panels);
+        const int last = std::min(first + per_column, count);
         float total = raise;
         int widest = 0;
-        for (int i = first; i < last; ++i) {
-            total += hud.panel_h[i] * half + kGap;
-            widest = std::max(widest, panel_w(i));
+        for (int k = first; k < last; ++k) {
+            total += hud.panel_h[others[k]] * half + kGap;
+            widest = std::max(widest, panel_w(others[k]));
         }
         float y = float(nds_title_wide_height()) - total;
         const bool left = one_column ? stats == kStatsLeft : column == 0;
         const float dx = left
             ? kLeft
             : float(nds_title_wide_width()) - kLeft - widest * half;
-        for (int i = first; i < last; ++i) {
+        for (int k = first; k < last; ++k) {
+            const int i = others[k];
             const float sx = float(hud.panel_x[i]);
             const float sy = float(hud.panel_y[i]);
             const float sh = float(hud.panel_h[i]);
             // Whole rows: OutsideFrames leaves only what is inside the frames.
             if (submenu) {
                 add(sx, sy, float(panel_w(i)), sh, dx, y, half);
-            } else if (hud.tall) {
-                // Choosing commands: the whole panels.
-                add(sx, sy, 256, sh, dx, y, half);
             } else {
-                // The actions: each panel's name and HP/MP, then its right
-                // edge.
+                // Each panel's name and HP/MP, then its right edge.
                 add(sx, sy, 119, sh, dx, y, half);
                 add(sx + 241, sy, 15, sh, dx + 119 * half, y, half);
             }
             y += sh * half + kGap;
         }
     }
-    if (submenu) {
-        // Window by window, as they stand together: what is between them
-        // and their bounds (the panels' edges) stays with the panels.
-        const float w = float(hud.sub_x1 - hud.sub_x0);
-        const float h = float(hud.sub_y1 - hud.sub_y0);
-        const float x = (nds_title_wide_width() - w * half) / 2;
-        const float top = float(nds_title_wide_height()) - h * half - kGap;
-        for (int s = 0; s < hud.subs; ++s) {
-            const int* r = hud.sub_rect[s];
-            add(float(r[0]), float(r[1]), float(r[2] - r[0]),
-                float(r[3] - r[1]), x + (r[0] - hud.sub_x0) * half,
-                top + (r[1] - hud.sub_y0) * half, half);
+    if (chooser >= 0) {
+        // The chooser's panel and the submenu's windows, window by window, as
+        // they stand together: what is between them and their bounds (the
+        // other panels' edges) stays out.
+        const int px = hud.panel_x[chooser];
+        const int py = hud.panel_y[chooser];
+        const int pw = panel_w(chooser);
+        const int ph = hud.panel_h[chooser];
+        int x0 = px, y0 = py, x1 = px + pw, y1 = py + ph;
+        if (submenu) {
+            x0 = std::min(x0, hud.sub_x0);
+            y0 = std::min(y0, hud.sub_y0);
+            x1 = std::max(x1, hud.sub_x1);
+            y1 = std::max(y1, hud.sub_y1);
         }
+        const float x = (nds_title_wide_width() - (x1 - x0) * half) / 2;
+        const float top =
+            float(nds_title_wide_height()) - (y1 - y0) * half - kGap - raise;
+        add(float(px), float(py), float(pw), float(ph),
+            x + (px - x0) * half, top + (py - y0) * half, half);
+        if (submenu)
+            for (int s = 0; s < hud.subs; ++s) {
+                const int* r = hud.sub_rect[s];
+                add(float(r[0]), float(r[1]), float(r[2] - r[0]),
+                    float(r[3] - r[1]), x + (r[0] - x0) * half,
+                    top + (r[1] - y0) * half, half);
+            }
     }
     return n;
 }
@@ -727,6 +770,24 @@ int OverTheView(const uint32_t* pixels, int width, uint32_t* out,
     return 1;
 }
 
+// Whether a window's white frame is on screen along its top, between x0 and
+// x1 from y0: one of its first rows white nearly all the way. A window the
+// game is done with can stay flagged open without being drawn (the co-op
+// de grace's confirmation, at 40,40 and 40,128, through the actions and
+// past the battle's end); its top then crosses the panels, whose boxes the
+// panels' coloured background keeps apart.
+bool FrameDrawn(const uint32_t* pixels, int width, int x0, int y0, int x1) {
+    const int from = std::max(x0 + 8, 0), to = std::min(x1 - 8, width);
+    if (to - from < 16) return true;
+    for (int y = std::max(y0, 0); y < std::min(y0 + 8, 192); ++y) {
+        int white = 0;
+        for (int x = from; x < to; ++x)
+            white += FramePixel(pixels[size_t(y) * width + x]) ? 1 : 0;
+        if (white * 10 >= (to - from) * 9) return true;
+    }
+    return false;
+}
+
 // screen: the LCD the inset shows. The field puts the 3D on the bottom LCD,
 // so its inset is the top one; the battle the other way round.
 int InsetOverlay(int screen, const uint32_t* pixels, int width,
@@ -749,7 +810,15 @@ int InsetOverlay(int screen, const uint32_t* pixels, int width,
         *piece_count = OverTheView(pixels, width, out, pieces);
         return 100;
     }
-    SeeThrough(pixels, width, out, Fill(kBattleOpacityId));
+    if (hud.results &&
+        !FrameDrawn(pixels, width, hud.res_x0, hud.res_y0, hud.res_x1))
+        hud.results = false;
+    // The results (experience, gold, items) shown on their own at the top
+    // stay see-through over the 3D whatever Battle opacity says.
+    const bool results_only = hud.valid && !PortraitView() &&
+                              (hud.panels == 0 || (!hud.tall && hud.results));
+    SeeThrough(pixels, width, out,
+               results_only ? kResultsFill : Fill(kBattleOpacityId));
     OutsideFrames(pixels, width, out);
     // Until the panels are up, the whole screen (sized by the setting in
     // portrait only, as the pieces are).
@@ -778,6 +847,7 @@ const bool kRegistered = (nds_title_set_stacked_layout_query(Wanted),
                           nds_title_set_inset_below_query(InsetBelow),
                           nds_title_set_inset_overlay_query(InsetOverlay),
                           nds_title_set_inset_corner_query(InsetCorner),
+                          nds_title_set_main_screen_query(MainScreen),
                           true);
 
 }  // namespace
@@ -787,6 +857,17 @@ namespace dq9 {
 void SampleScreenLayout() {
     g_title_at_swap.store(TitleScreen(), std::memory_order_relaxed);
     const bool battle = InBattle();
+    constexpr int kKrakPotOverlay = 6, kRecordsOverlay = 8;
+    const bool krak_pot = battle && LoadedOverlay(0) == kKrakPotOverlay &&
+                          LoadedOverlay(1) != kRecordsOverlay;
+    const bool touch_main = krak_pot || AttributesPage();
+    static int touch_changed_swaps = 0;
+    if (touch_main == g_touch_main_at_swap.load(std::memory_order_relaxed)) {
+        touch_changed_swaps = 0;
+    } else if (++touch_changed_swaps >= kTouchMainSettleSwaps) {
+        touch_changed_swaps = 0;
+        g_touch_main_at_swap.store(touch_main, std::memory_order_relaxed);
+    }
     g_battle_at_swap.store(battle, std::memory_order_relaxed);
     const bool running = GameModeRunning();
     // The records pages and the Krak Pot also route engine A to the top LCD,

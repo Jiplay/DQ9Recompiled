@@ -24,6 +24,9 @@
 #include <string>
 
 #include "options_model.h"
+#if NDS_COMPANION
+#include "companion.h"
+#endif
 
 namespace {
 
@@ -484,6 +487,11 @@ NDS_TITLE_HOOK bool Dq9CampOptionsChoose(uint32_t* r0) {
 // Dq9CampOptionsExit has it opened again.
 NDS_TITLE_HOOK void Dq9CampOptionsBack(uint32_t* r0, uint32_t* r8) {
     if (!g_camp.open || *r0 == 0u) return;
+    // Leaving a page takes the pairing code off the screen: it only belongs
+    // to the page with the companion row.
+#if NDS_COMPANION
+    nds_companion_qr_hide();
+#endif
     g_camp.cursor[g_camp.section] = static_cast<uint32_t>(
         S16(bus_read_u16(*r8 + kCampMiscCursor)) & 0x7FFF);
     GoUp();

@@ -86,6 +86,12 @@ inline bool IsNetplayAccount(const NdsTitleMenuRow& row) {
     return row.key == "netplay.account";
 }
 
+// The companion app's rows (the runner's companion.h), there only in a build
+// with the companion client: pairing, and the cloud save.
+inline bool IsCompanionAccount(const NdsTitleMenuRow& row) {
+    return row.key == "companion.account" || row.key == "companion.cloud";
+}
+
 inline bool Hidden(const NdsTitleMenuRow& row) {
     // Not shown: System (Resume and Quit) and, of Netplay, everything the
     // game does itself: hosting follows the Rapportal, joining is the game's
@@ -100,6 +106,7 @@ inline bool Hidden(const NdsTitleMenuRow& row) {
     // The Netplay choice is always shown (its description says whether the
     // lobby server is up); the account row only while a sign-in is wanted or
     // held, which `enabled` tells.
+    if (IsCompanionAccount(row)) return !row.enabled;
     if (row.key.rfind("netplay.", 0) == 0)
         return IsNetplayToggle(row) ? false
                                     : !IsNetplayAccount(row) || !row.enabled;
@@ -137,7 +144,7 @@ inline bool Locked(const NdsTitleMenuRow& row) {
 //             and fast-forward),
 //             and the gamepad layout
 //   Quality of life  intros, text speed, quest limit, Zoom, last used
-//             spells, abilities and items first, camera rotation
+//             spells, abilities and items first, camera rotation, autosave
 //   Multipliers  battle damage, EXP, gold and drops
 // Only the category changes: the keys, and so settings.toml, stay as they
 // are. A row not named here (System, or one added later) comes after these
@@ -155,6 +162,9 @@ inline constexpr Placement kLayout[] = {
     {"netplay.enabled", "General"},
     {"netplay.account", "General"},  // only while a sign-in is wanted
     {"discord.activity", "General"},  // only with Discord support
+    {"companion.account", "General"},  // only with the companion client
+    {"companion.cloud", "General"},
+    {"display.second_display", "Display/Screen layout"},  // dual-screen only
     {"display.second_screen_size", "Display/Screen layout"},
     {"title.second_screen_over", "Display/Screen layout"},
     {"title.map_corner", "Display/Screen layout"},
@@ -193,8 +203,10 @@ inline constexpr Placement kLayout[] = {
     {"title.unlimited_quests", "Quality of life"},
     {"title.zoom_indoors", "Quality of life"},
     {"title.whole_grottoes", "Quality of life"},
+    {"title.detailed_models", "Quality of life"},
     {"title.recent_commands", "Quality of life"},
     {"title.unlock_camera_rotation", "Quality of life"},
+    {"title.autosave", "Quality of life"},
     {"title.mult_damage_dealt", "Multipliers"},
     {"title.mult_damage_taken", "Multipliers"},
     {"title.mult_exp", "Multipliers"},
@@ -205,7 +217,8 @@ inline constexpr Placement kLayout[] = {
 // The page for a row kLayout does not name.
 inline std::string PageSection(const std::string& section) {
     if (section == "Input") return "Controls";
-    if (section == "Game" || section == "Audio" || section == "Netplay")
+    if (section == "Game" || section == "Audio" || section == "Netplay" ||
+        section == "Companion")
         return "General";
     return section;
 }
@@ -293,6 +306,49 @@ inline std::string ValueText(const Model& model, const NdsTitleMenuRow& row) {
     }
 }
 
+// The companion rows' labels, worded in English by the runner (companion.cpp
+// refresh, cloud_label): each wording has its key; "{}" stands for an account
+// or a device name.
+inline std::string CompanionText(const std::string& label) {
+    static const struct { const char* english; const char* key; } kTexts[] = {
+        {"Pair with the companion app", "companion_pair"},
+        {"Pairing: asking the server", "companion_asking"},
+        {"Pair here ({})", "companion_scan"},
+        {"Pairing: see the browser", "companion_browser"},
+        {"Pairing failed: press to try again", "companion_failed"},
+        {"Press again to unpair", "companion_confirm"},
+        {"Unpair ({})", "companion_unpair"},
+        {"Cloud save: after pairing", "cloud_off"},
+        {"Cloud save: checking", "cloud_checking"},
+        {"Cloud save: up to date", "cloud_synced"},
+        {"Cloud save: waiting to upload", "cloud_uploading"},
+        {"Load the newer save ({})", "cloud_newer"},
+        {"Press again: unsaved play is lost", "cloud_confirm"},
+        {"Cloud save: playing on {}", "cloud_elsewhere"},
+        {"Cloud save: off, the game is open twice", "cloud_locked"},
+        {"Cloud save: not on this server", "cloud_unavailable"},
+    };
+    for (const auto& t : kTexts) {
+        const std::string english = t.english;
+        const size_t at = english.find("{}");
+        if (at == std::string::npos) {
+            if (label == english) return Text(t.key, label);
+            continue;
+        }
+        const std::string head = english.substr(0, at), tail = english.substr(at + 2);
+        if (label.size() < head.size() + tail.size() ||
+            label.compare(0, head.size(), head) != 0 ||
+            label.compare(label.size() - tail.size(), tail.size(), tail) != 0)
+            continue;
+        std::string text = Text(t.key, english);
+        const size_t slot = text.find("{}");
+        if (slot != std::string::npos)
+            text.replace(slot, 2, label.substr(head.size(), label.size() - head.size() - tail.size()));
+        return text;
+    }
+    return label;
+}
+
 // The account row's label, which the runner words in English and changes with
 // the sign-in (netplay_menu.cpp refresh_label): each wording has its key.
 inline std::string AccountText(const std::string& label) {
@@ -321,6 +377,7 @@ inline std::string RowText(const Model& model, const Row& row) {
         return Text("cat_" + Slug(row.section), PageName(row.section));
     case Row::Kind::Item:
         if (IsNetplayAccount(row.item)) return AccountText(row.item.label);
+        if (IsCompanionAccount(row.item)) return CompanionText(row.item.label);
         if (row.item.type == NdsTitleMenuRowType::Action)
             return Text(Slug(row.item.key), row.item.label);
         return Text(Slug(row.item.key), row.item.label) + ": " +
@@ -529,7 +586,9 @@ inline bool Change(Model& model, const NdsTitleMenuRow& row, int direction) {
     }
     case NdsTitleMenuRowType::Action:
         // Chosen only: left and right do not sign in or out.
-        if (direction != 0 || !IsNetplayAccount(row)) return false;
+        if (direction != 0 ||
+            (!IsNetplayAccount(row) && !IsCompanionAccount(row)))
+            return false;
         nds_title_menu_run(row.key);
         return true;
     case NdsTitleMenuRowType::Key:
