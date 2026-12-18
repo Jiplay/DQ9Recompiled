@@ -1,0 +1,20 @@
+diff --git a/runner/src/net/netplay_chat.cpp b/runner/src/net/netplay_chat.cpp
+index a29b66a..f369662 100644
+--- a/runner/src/net/netplay_chat.cpp
++++ b/runner/src/net/netplay_chat.cpp
+@@ -36,9 +36,13 @@ struct ChatState {
+     std::deque<Outgoing> online_out;
+ };
+ 
++// Never destroyed: the online lobby's thread reads the name while the
++// process exits, and it is stopped by an atexit handler registered before
++// this state is first made, so this state's destructor would run first and
++// leave it a destroyed mutex to lock (std::system_error, abort).
+ ChatState& State() {
+-    static ChatState state;
+-    return state;
++    static ChatState* const state = new ChatState;
++    return *state;
+ }
+ 
+ std::atomic<int> g_lan_peers{0};

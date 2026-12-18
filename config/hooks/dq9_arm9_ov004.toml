@@ -149,3 +149,19 @@ mode = "arm"
 name = "Dq9PromptQuit"
 registers = ["r0"]
 on_true = "return"
+
+# The Nintendo WFC connection screen's progress pile (handler
+# src/hooks/wifi_progress_pile.cpp). 0x021571F4(scene, progress) adds a piece
+# per point of progress gained (up to 120, in 12 columns of 10): it counts the
+# piece in a random column with room (the walk at 0x02157244 never ends when
+# every column has 10), then finds the piece's widget, 1400 + its number, and
+# returns at once without saving the progress when it is missing. Under DQ9
+# Extended only 69 of the 120 widgets fit in the scene's arena, so the pile
+# overcounts and the game freezes. True skips the piece (`add r6, r6, #1`).
+[[hook]]
+address = 0x02157220      # bl 0x02003D14 (the loop's top; r5 = scene, r6 = piece)
+mode = "arm"
+name = "Dq9WifiPileSkipPiece"
+registers = ["r5", "r6"]
+on_true = "jump"
+jump_address = 0x0215734C # add r6, r6, #1
