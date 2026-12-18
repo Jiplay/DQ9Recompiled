@@ -227,6 +227,35 @@ def compiler_args(compilers):
     return [f"-DCMAKE_C_COMPILER={cc}", f"-DCMAKE_CXX_COMPILER={cxx}"]
 
 
+def host_mac_arch():
+    return "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
+
+
+def cross_arch(args):
+    """The macOS CPU --arch builds the runner for, when it is not this Mac's."""
+    return args.arch if args.arch and args.arch != host_mac_arch() else None
+
+
+def runner_build_dir(args):
+    # Its own directory, so a cross build never reuses the native cache.
+    arch = cross_arch(args)
+    return f"{RUNNER_BUILD_DIR}-{arch}" if arch else RUNNER_BUILD_DIR
+
+
+def arch_args(args):
+    """macOS --arch: the runner for that CPU. Only the runner: the bank
+    build's tools run here. For another CPU than this Mac's the system
+    processor is set too, which makes CMake cross-compile, so tools the
+    runner build runs (Plume's file_to_c) are built for this Mac."""
+    if not args.arch:
+        return []
+    configure = [f"-DCMAKE_OSX_ARCHITECTURES={args.arch}"]
+    if cross_arch(args):
+        configure += ["-DCMAKE_SYSTEM_NAME=Darwin",
+                      f"-DCMAKE_SYSTEM_PROCESSOR={args.arch}"]
+    return configure
+
+
 def ensure_rom_folder(python):
     """The build reads the ROM unpacked (ndsrecomp/tools/nds_folder.py), from
     ROM_DIR, which is made from dq9.nds the first time."""
@@ -425,10 +454,11 @@ def ensure_freebios_banks():
 
 
 def build_runner(args, compilers):
-    drop_stale_cache(RUNNER_BUILD_DIR, os.path.join(NDSRECOMP_DIR, "runner"))
+    build_dir = runner_build_dir(args)
+    drop_stale_cache(build_dir, os.path.join(NDSRECOMP_DIR, "runner"))
     configure = [
         "cmake", "-G", "Ninja", "-S", os.path.join(NDSRECOMP_DIR, "runner"),
-        "-B", RUNNER_BUILD_DIR,
+        "-B", build_dir,
         f"-DCMAKE_BUILD_TYPE={args.build_type}",
         "-DNDS_BOOTSTRAP_FIRMWARE=ON",
         f"-DNDS_TITLE_BANK_DIR={cmake_path(os.path.join('generated', 'recomp'))}",
@@ -446,7 +476,7 @@ def build_runner(args, compilers):
         f"-DNDS_UPDATE_REPO={UPDATE_REPO}",
         f"-DNDS_UPDATE_ASSET_FORMAT={ASSET_FORMAT}",
         f"-DNDS_RELEASE_VERSION_OVERRIDE={args.version or ''}",
-    ] + compiler_args(compilers)
+    ] + compiler_args(compilers) + arch_args(args)
 
     # Hooks are baked into the banks unless --no-hooks, and then the runner
     # must link their handlers (a missing one fails the link).
@@ -488,10 +518,10 @@ def build_runner(args, compilers):
         ]
 
     run(configure)
-    run(["cmake", "--build", RUNNER_BUILD_DIR, "--parallel", str(args.jobs),
+    run(["cmake", "--build", build_dir, "--parallel", str(args.jobs),
          "--target", "nds_runner"])
 
-    src = os.path.join(RUNNER_BUILD_DIR, f"nds_runner{EXE_SUFFIX}")
+    src = os.path.join(build_dir, f"nds_runner{EXE_SUFFIX}")
     dst = f"{PROJECT_NAME}{EXE_SUFFIX}"
     print(f"+ cp {src} {dst}")
     try:
@@ -588,6 +618,9 @@ def parse_args():
     p.add_argument("--online", action=argparse.BooleanOptionalAction, default=True,
                    help="Build Netplay (online lobbies, NDS_ONLINE=ON; default); "
                         "--no-online builds the local-wireless-only runner")
+    p.add_argument("--arch", choices=("arm64", "x86_64"),
+                   help="macOS: build the runner for this CPU (default: this Mac's); "
+                        "the other one cross-compiles, in build-runner-<arch>/")
     p.add_argument("--recomp-net", help="Path to a recomp-net checkout to use instead "
                                         f"of the {RECOMP_NET_DIR}/ submodule")
     return p.parse_args()
@@ -602,6 +635,8 @@ def main():
     if args.package is not None:
         do_package(args.package)
         return
+    if args.arch and platform.system() != "Darwin":
+        die("--arch is for macOS builds")
 
     submodules = [
         os.path.join(NDSRECOMP_DIR, "runner", "CMakeLists.txt"),

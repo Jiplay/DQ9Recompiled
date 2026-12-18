@@ -42,6 +42,10 @@ env:
   SDL3_VERSION: "3.4.14"
   # Minimum macOS for every cmake build (SDL3, runner), as in package-mac.py.
   MACOSX_DEPLOYMENT_TARGET: "13.0"
+  # MoltenVK for the macOS app (Plume's Vulkan renderer dlopens it):
+  # Khronos's universal build, for both Macs.
+  MOLTENVK_VERSION: "v1.4.2"
+  MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
   # MSVC 14.52's STL rejects Clang < 22 (STL1000), but the Windows image
   # ships LLVM 20; the Windows leg explicitly upgrades to this version.
   LLVM_VERSION: "22.1.8"
@@ -69,14 +73,22 @@ jobs:
           - platform: win-amd64
             runner: windows-latest
 
+          # Both Macs build on an Intel runner: Apple Silicon jobs on this
+          # fork (macos-26, macos-15, macos-latest) kept going unassigned
+          # ("not acquired by Runner of type hosted", 2026-12-15/16), so
+          # mac-arm64 cross-compiles (build.py --arch). GitHub retires its
+          # Intel runners in 2027: then both go back to Apple Silicon, with
+          # mac-amd64 the cross build.
           - platform: mac-amd64
             runner: macos-26-intel
+            arch: x86_64
 
-          # macos-26 (Apple Silicon) jobs on this fork kept going unassigned
-          # ("not acquired by Runner of type hosted"); macos-15 is Apple
-          # Silicon too, and the app targets macOS 13.
           - platform: mac-arm64
-            runner: macos-15
+            runner: macos-26-intel
+            arch: arm64
+    env:
+      # The CPU a macOS leg builds for; empty elsewhere.
+      MAC_ARCH: ${{ matrix.arch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -127,9 +139,28 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang ninja-build python3-venv
 
+      # Not from Homebrew, which has no Intel bottles any more and built
+      # them from source for an hour. CMake and Ninja from PyPI, which has
+      # Intel wheels; only they go on PATH, not the venv's python.
       - name: Install dependencies (macOS)
         if: startsWith(matrix.platform, 'mac-')
-        run: brew install cmake ninja molten-vk
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --quiet "cmake<5" ninja
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$RUNNER_TEMP/tools/bin/cmake" "$RUNNER_TEMP/tools/bin/ninja" "$RUNNER_TEMP/bin/"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/cmake" --version
+          "$RUNNER_TEMP/bin/ninja" --version
+
+          curl -fsSL -o "$RUNNER_TEMP/MoltenVK-macos.tar" \
+            "https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK_VERSION/MoltenVK-macos.tar"
+          echo "$MOLTENVK_SHA256  $RUNNER_TEMP/MoltenVK-macos.tar" | shasum -a 256 -c -
+          tar -xf "$RUNNER_TEMP/MoltenVK-macos.tar" -C "$RUNNER_TEMP" \
+            MoltenVK/LICENSE MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib
+          rm "$RUNNER_TEMP/MoltenVK-macos.tar"
+          echo "MOLTENVK_DYLIB=$RUNNER_TEMP/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib" >> "$GITHUB_ENV"
 
       - name: Install LLVM, CMake, Ninja (Windows)
         if: matrix.platform == 'win-amd64'
@@ -160,10 +191,10 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      # Not on mac-amd64: on macos-26-intel this step hung until the 6-hour
-      # job limit (here and upstream, 2026-12-15). It only speeds builds up.
+      # Not on macos-26-intel: there this step hung until the 6-hour job
+      # limit (here and upstream, 2026-12-15). It only speeds builds up.
       - name: Set up sccache
-        if: (matrix.platform != 'android-arm64' || env.ANDROID_BUILD == 'true') && matrix.platform != 'mac-amd64'
+        if: (matrix.platform != 'android-arm64' || env.ANDROID_BUILD == 'true') && matrix.runner != 'macos-26-intel'
         uses: hendrikmuhs/ccache-action@v1.2.22
         with:
           variant: sccache
@@ -195,6 +226,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF \
+            ${MAC_ARCH:+-DCMAKE_OSX_ARCHITECTURES=$MAC_ARCH} \
             -DCMAKE_INSTALL_PREFIX="$PWD/build-sdl3/install"
           cmake --build build-sdl3/build --parallel
           cmake --install build-sdl3/build
@@ -271,7 +303,7 @@ jobs:
           # Version the self-updater compares releases against; empty for CI
           # artifact builds, where CMake falls back to the newest reachable tag.
           NDS_VERSION_NAME: ${{ inputs.tag }}
-        run: python scripts/build.py --release --jobs 4 --sdl3-dir "$SDL3_DIR"
+        run: python scripts/build.py --release --jobs 4 --sdl3-dir "$SDL3_DIR" ${MAC_ARCH:+--arch "$MAC_ARCH"}
 
       - name: Fetch the Discord Social SDK (Android)
         if: matrix.platform == 'android-arm64' && env.ANDROID_BUILD == 'true'

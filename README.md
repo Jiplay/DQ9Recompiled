@@ -158,6 +158,11 @@ the updater looks for (`DQ9Recompiled-<tag>-<platform>.zip`, `.tar.gz` on Linux,
 `v*` tag (or `--version X.Y.Z`, or `NDS_VERSION_NAME`); with none, the updater
 is off.
 
+On a Mac, `--arch arm64` or `--arch x86_64` builds the runner for the other
+kind of Mac (with an SDL3 built for it, `--sdl3-dir`); CI builds both on an
+Intel runner. The `.dmg` bundles the MoltenVK at `MOLTENVK_DYLIB` if set,
+else Homebrew's, and packaging stops if a bundled library lacks the app's CPU.
+
 If you already cloned without `--recursive`, run
 `git submodule update --init --recursive` first.
 

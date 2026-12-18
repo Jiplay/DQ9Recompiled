@@ -38,7 +38,8 @@ FILES_IN_RESOURCES = ["LICENSE", "LICENSE-GPL", "README.md", "JOUER.md"]
 # banner icon becomes the app's.
 ROM_DIR = os.path.join("assets", "YDQP")
 ICON_FILE = "AppIcon.icns"
-# Homebrew's MoltenVK, which Plume dlopens at run time (so otool -L misses it).
+# MoltenVK, which Plume dlopens at run time (so otool -L misses it):
+# $MOLTENVK_DYLIB (CI unpacks Khronos's universal build), else Homebrew's.
 MOLTENVK_CANDIDATES = (
     "/opt/homebrew/lib/libMoltenVK.dylib",
     "/usr/local/lib/libMoltenVK.dylib",
@@ -63,10 +64,21 @@ def linked_libraries(binary):
 
 
 def locate_moltenvk():
+    override = os.environ.get("MOLTENVK_DYLIB")
+    if override:
+        if not os.path.isfile(override):
+            print(f"error: MOLTENVK_DYLIB={override} not found", file=sys.stderr)
+            sys.exit(1)
+        return override
     for candidate in MOLTENVK_CANDIDATES:
         if os.path.isfile(candidate):
             return candidate
     return None
+
+
+def archs(binary):
+    out = run(["lipo", "-archs", binary], capture_output=True, text=True).stdout
+    return set(out.split())
 
 
 def bundle_moltenvk(resources_dir):
@@ -79,14 +91,37 @@ def bundle_moltenvk(resources_dir):
               "the app's Plume renderer falls back to software 3D",
               file=sys.stderr)
         return None
-    # The Homebrew keg holding the real dylib keeps the license at its root.
-    keg = os.path.dirname(os.path.dirname(os.path.realpath(dylib)))
-    license_path = os.path.join(keg, "LICENSE")
-    if not os.path.isfile(license_path):
-        print(f"error: MoltenVK's LICENSE not found in {keg}", file=sys.stderr)
+    # At the root of the Homebrew keg (two levels up from the real dylib) or
+    # of Khronos's archive (MoltenVK/LICENSE, four levels up).
+    directory = os.path.dirname(os.path.realpath(dylib))
+    for _ in range(4):
+        directory = os.path.dirname(directory)
+        license_path = os.path.join(directory, "LICENSE")
+        if os.path.isfile(license_path):
+            break
+    else:
+        print(f"error: MoltenVK's LICENSE not found above {dylib}", file=sys.stderr)
         sys.exit(1)
     shutil.copy2(license_path, os.path.join(resources_dir, "LICENSE-MoltenVK"))
     return dylib
+
+
+def check_archs(exe, frameworks_dir):
+    """Fails when a bundled library lacks a CPU the executable is built for
+    (a cross build picking up this Mac's Homebrew copy, say), and thins
+    universal ones down to the executable's CPUs."""
+    want = archs(exe)
+    if not os.path.isdir(frameworks_dir):
+        return
+    for name in sorted(os.listdir(frameworks_dir)):
+        path = os.path.join(frameworks_dir, name)
+        have = archs(path)
+        if not want <= have:
+            print(f"error: {name} is {' '.join(sorted(have))}, the executable "
+                  f"needs {' '.join(sorted(want))}", file=sys.stderr)
+            sys.exit(1)
+        if have != want and len(want) == 1:
+            run(["lipo", path, "-thin", next(iter(want)), "-output", path])
 
 
 def bundle_libraries(exe, frameworks_dir, extra_libraries=()):
@@ -203,6 +238,7 @@ def build_app(app_path, version):
     frameworks = os.path.join(contents, "Frameworks")
     moltenvk = bundle_moltenvk(resources)
     bundle_libraries(exe, frameworks, [moltenvk] if moltenvk else [])
+    check_archs(exe, frameworks)
     write_info_plist(contents, version, has_icon)
 
     # --deep is deprecated for real identities but right for an ad-hoc pass
