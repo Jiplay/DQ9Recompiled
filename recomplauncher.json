@@ -1,8 +1,8 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "DQ9Extended",
-  "repo": "Jiplay/DQ9Recompiled",
+  "name": "Starflight",
+  "repo": "Jiplay/Starflight",
   "game": {
     "kind": "iso_or_folder",
     "label": "Your Dragon Quest IX: Sentinels of the Starry Skies ROM (.nds), Europe (YDQP), or one already patched to DQ9 Extended v1.0.2, or a folder unpacked from one."

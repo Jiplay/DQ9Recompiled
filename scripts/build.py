@@ -17,7 +17,12 @@ import zlib
 from recomplauncher import stage_manifest
 
 ROM_SHA1 = "44090ba0d2a46308057047dc72f5d74605700770"  # DQ9 Extended v1.0.2 (EUR)
+# The executable, and players' data folder (game.toml app_name): kept from
+# before the project was named Starflight. The Windows updater restarts the
+# exe under the name it was started with, so renaming it would leave players
+# on their old one.
 PROJECT_NAME = "DQ9Extended"
+DISPLAY_NAME = "Starflight"
 BANK_BUILD_DIR = "build"
 NDSRECOMP_DIR = os.path.join("ext", "ndsrecomp")
 RUNNER_BUILD_DIR = "build-runner"
@@ -53,9 +58,10 @@ RECIPE_OPTIONS = [
 # The self-updater checks UPDATE_REPO's latest GitHub release for an asset
 # named ASSET_FORMAT ({tag} the release tag, {platform} platform_id()) plus
 # .zip (Windows), .tar.gz (Linux), .dmg (macOS) or .apk (Android); the
-# release workflow uploads them under these names.
-UPDATE_REPO = "Jiplay/DQ9Recompiled"  # Extended: the fork publishes only DQ9Extended releases
-ASSET_FORMAT = PROJECT_NAME + "-{tag}-{platform}"
+# release workflow uploads them under these names, and under DQ9Extended-...
+# for v0.1.x, which looks for that.
+UPDATE_REPO = "Jiplay/Starflight"
+ASSET_FORMAT = DISPLAY_NAME + "-{tag}-{platform}"
 
 # The runner always links the recompiled FreeBIOS banks, which are not part of
 # DQ9_BANKS: ndsrecomp ships their configs and images, and nds_recompile (built
@@ -484,6 +490,7 @@ def build_runner(args, compilers):
     if not args.no_hooks:
         # The hooks' own text (res/lang/*.toml -> src/hooks/lang.generated.h).
         run([sys.executable, os.path.join("scripts", "gen-lang.py")])
+        run([sys.executable, os.path.join("scripts", "versions.py")])
         # English place names for the Discord activity, from the ROM.
         run([sys.executable, os.path.join("scripts", "gen-map-names.py")])
         hooks_dir = os.path.join("src", "hooks")
@@ -670,6 +677,7 @@ def main():
         if args.banks_only:
             # The hooks' text, which the runner build would generate.
             run([sys.executable, os.path.join("scripts", "gen-lang.py")])
+            run([sys.executable, os.path.join("scripts", "versions.py")])
             run([sys.executable, os.path.join("scripts", "gen-map-names.py")])
             write_ja_plan_inc()
             return

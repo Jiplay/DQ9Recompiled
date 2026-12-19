@@ -1,4 +1,4 @@
-name: Build DQ9Extended
+name: Build Starflight
 
 on:
   workflow_call:
@@ -360,8 +360,8 @@ jobs:
             "-DNDS_RELEASE_RECIPES=$recipes" \
             -DNDS_INTERPRETER=OFF -DNDS_RETAIL_BIOS_BANKS=OFF -DNDS_EMBED_DUMPS_DIR= \
             -DNDS_ONLINE=ON -DNDS_RECOMP_NET_ROOT="$PWD/ext/recomp-net" \
-            -DNDS_UPDATE_REPO=Jiplay/DQ9Recompiled \
-            "-DNDS_UPDATE_ASSET_FORMAT=DQ9Extended-{tag}-{platform}" \
+            -DNDS_UPDATE_REPO=Jiplay/Starflight \
+            "-DNDS_UPDATE_ASSET_FORMAT=Starflight-{tag}-{platform}" \
             "-DNDS_TITLE_HOOK_SOURCES=$hooks" \
             "-DNDS_DISCORD_SOCIAL_SDK_AAR=${DISCORD_SOCIAL_SDK_AAR:-}"
           cmake --build build-android --parallel 4 --target nds_runner
@@ -378,7 +378,7 @@ jobs:
           if [ "${{ inputs.publish_mode }}" = "artifact" ]; then
             out="${{ inputs.artifact_name }}-${{ matrix.platform }}"
           else
-            out="DQ9Extended-${{ inputs.tag }}-${{ matrix.platform }}"
+            out="Starflight-${{ inputs.tag }}-${{ matrix.platform }}"
           fi
           python scripts/build.py --package "${out}"
 
@@ -394,7 +394,7 @@ jobs:
             $out = "${{ inputs.artifact_name }}-${{ matrix.platform }}-setup"
             $version = "0.0.0"
           } else {
-            $out = "DQ9Extended-${{ inputs.tag }}-${{ matrix.platform }}-setup"
+            $out = "Starflight-${{ inputs.tag }}-${{ matrix.platform }}-setup"
             $version = "${{ inputs.tag }}" -replace '^v', ''
           }
           $num = ($version -split '-')[0]
@@ -420,7 +420,7 @@ jobs:
             out="${{ inputs.artifact_name }}-${{ matrix.platform }}"
             version="0.0.0"
           else
-            out="DQ9Extended-${{ inputs.tag }}-${{ matrix.platform }}"
+            out="Starflight-${{ inputs.tag }}-${{ matrix.platform }}"
             version="$(echo "${{ inputs.tag }}" | sed 's/^v//')"
           fi
           python scripts/package-mac.py --name "${out}" --version "${version}"
@@ -456,7 +456,7 @@ jobs:
           if [ "${{ inputs.publish_mode }}" = "artifact" ]; then
             name="${{ inputs.artifact_name }}-${{ matrix.platform }}"
           else
-            name="DQ9Extended-${{ inputs.tag }}-${{ matrix.platform }}"
+            name="Starflight-${{ inputs.tag }}-${{ matrix.platform }}"
           fi
 
           JNI_DIR="$PWD/android/app/jniLibs/arm64-v8a"

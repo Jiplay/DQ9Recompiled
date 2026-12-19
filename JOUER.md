@@ -1,6 +1,6 @@
-# Jouer à DQ9 Extended sur PC et Mac
+# Jouer à Starflight
 
-[DQ9 Extended](https://github.com/damien080505/DQ9-Extended) (de damien080505)
+**Starflight**, c'est [DQ9 Extended](https://github.com/damien080505/DQ9-Extended) (de damien080505)
 en vrai jeu PC et Mac : grand écran, 60 images/s, caméra libre, manette.
 
 *English: [Playing in English](#playing-in-english).*
@@ -15,18 +15,18 @@ en vrai jeu PC et Mac : grand écran, 60 images/s, caméra libre, manette.
 
 ## 2. Installer
 
-Télécharge la [dernière version](https://github.com/Jiplay/DQ9Recompiled/releases/latest) :
+Télécharge la [dernière version](https://github.com/Jiplay/Starflight/releases/latest) :
 
 | Ton ordinateur | Fichier |
 | --- | --- |
-| Windows | `DQ9Extended-…-win-amd64-setup.exe` |
-| Mac à puce Apple (M1, M2…) | `DQ9Extended-…-mac-arm64.dmg` |
-| Mac Intel | `DQ9Extended-…-mac-amd64.dmg` |
+| Windows | `…-win-amd64-setup.exe` |
+| Mac à puce Apple (M1, M2…) | `…-mac-arm64.dmg` |
+| Mac Intel | `…-mac-amd64.dmg` |
 
 - **Windows** : lance le `setup.exe`. Si « Windows a protégé votre
   ordinateur » s'affiche : **Informations complémentaires → Exécuter quand
   même** (le jeu n'est pas signé, c'est payant).
-- **Mac** : glisse DQ9Extended dans **Applications** et ouvre-le. Bloqué ?
+- **Mac** : glisse le jeu dans **Applications** et ouvre-le. Bloqué ?
   **Réglages Système → Confidentialité et sécurité → Ouvrir quand même**.
 
 ## 3. Premier lancement
@@ -50,7 +50,8 @@ visible par tous les joueurs de DQ9 Extended.
 
 ## 5. Sauvegardes
 
-Le jeu sauvegarde comme sur DS (à l'église), ici :
+Le jeu sauvegarde comme sur DS (à l'église), ici (le dossier garde l'ancien
+nom du projet, DQ9Extended) :
 
 - Windows : `Documents\DQ9Extended\saves\DQ9Extended.sav`
 - Mac : `~/Library/Application Support/DQ9Extended/saves/DQ9Extended.sav`
@@ -78,7 +79,7 @@ Maj+F1–F12 : le sauver.
 Le jeu propose les mises à jour au démarrage.
 
 Un problème ? Ouvre un
-[ticket](https://github.com/Jiplay/DQ9Recompiled/issues) avec le dernier
+[ticket](https://github.com/Jiplay/Starflight/issues) avec le dernier
 fichier de `logs` (Windows : `%LOCALAPPDATA%\Programs\DQ9Extended\logs` ;
 Mac : `~/Library/Application Support/DQ9Extended/logs`). Pour le contenu
 d'Extended (quête, objet, texte) : [DQ9 Extended](https://github.com/damien080505/DQ9-Extended).
@@ -97,12 +98,14 @@ cartouche.
 
 ## Playing in English
 
+**Starflight** is DQ9 Extended as a native PC and Mac game.
+
 1. **You need** your own **European** Dragon Quest IX ROM (`.nds`, dumped from
    your cartridge, e.g. with
    [GodMode9i](https://github.com/DS-Homebrew/GodMode9i)) and Windows 10/11
    (64-bit) or macOS 13+. US and Japanese ROMs don't work.
 2. **Install** from the
-   [latest release](https://github.com/Jiplay/DQ9Recompiled/releases/latest):
+   [latest release](https://github.com/Jiplay/Starflight/releases/latest):
    `win-amd64-setup.exe` (Windows; on "Windows protected your PC": **More
    info → Run anyway**), `mac-arm64.dmg` (Apple-chip Mac) or `mac-amd64.dmg`
    (Intel Mac). On a Mac, drag the app to Applications; if it's blocked:
@@ -115,9 +118,10 @@ cartouche.
    the Stornway inn. No IP to share; same game version on both sides. While
    your world is open online, every DQ9 Extended player can see it.
 5. **Saves**: `Documents\DQ9Extended\saves` (Windows),
-   `~/Library/Application Support/DQ9Extended/saves` (Mac). Back them up.
+   `~/Library/Application Support/DQ9Extended/saves` (Mac). The folder keeps the project's
+   old name. Back them up.
 6. **Problems**: open an
-   [issue](https://github.com/Jiplay/DQ9Recompiled/issues) with the newest
+   [issue](https://github.com/Jiplay/Starflight/issues) with the newest
    file from `logs` (`%LOCALAPPDATA%\Programs\DQ9Extended\logs` on Windows,
    `~/Library/Application Support/DQ9Extended/logs` on Mac).
 

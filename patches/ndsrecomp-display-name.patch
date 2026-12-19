@@ -1,0 +1,59 @@
+diff --git a/runner/src/frontend.cpp b/runner/src/frontend.cpp
+--- a/runner/src/frontend.cpp
++++ b/runner/src/frontend.cpp
+@@ -3696,7 +3696,8 @@
+     const uint64_t top_window_flags =
+         SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+         (presentation.gl_top ? accelerated_window_flag() : 0u);
+-    const std::string single_title = nds_game_display_name(options);
++    const std::string single_title = options.display_name.empty()
++        ? nds_game_display_name(options) : options.display_name;
+     presentation.windows[0] = create_window(
+         presentation.separate ? "ndsrecomp - Top Screen"
+         : presentation.single ? single_title.c_str()
+@@ -6620,7 +6621,9 @@
+             if (kNdsDiscordRpcSupported &&
+                 !options.discord_application_id.empty() && poll) {
+                 nds::discord::Activity activity;
+-                activity.name = options.app_name.empty()
++                activity.name = !options.display_name.empty()
++                                    ? options.display_name
++                                    : options.app_name.empty()
+                                     ? nds_game_display_name(options)
+                                     : options.app_name;
+                 if (have_presence) {
+@@ -8966,7 +8969,8 @@
+             const std::string top_title = !savestate_notice.empty()
+                 ? "ndsrecomp - " + savestate_notice
+                 : presentation.single
+-                ? nds_game_display_name(options) +
++                ? (options.display_name.empty() ? nds_game_display_name(options)
++                                                : options.display_name) +
+                       " - " + fps_text + governor_text
+                 : presentation.separate
+                 ? "ndsrecomp - Top Screen - " + fps_text + governor_text
+diff --git a/runner/src/frontend.h b/runner/src/frontend.h
+--- a/runner/src/frontend.h
++++ b/runner/src/frontend.h
+@@ -311,6 +311,9 @@
+     std::vector<uint8_t> window_icon_rgba;
+     // [game].app_name: the per-title data directory's name (player_launch.h).
+     std::string app_name;
++    // [game].display_name: what the window title and the Discord activity call
++    // the game (empty: the ROM's own title, and app_name).
++    std::string display_name;
+     // [title]: values for the title's own settings (title_settings.h), in
+     // file order; a later file's entry for the same key wins. Applied by the
+     // frontend, which knows which keys the title registered.
+diff --git a/runner/src/frontend_config.cpp b/runner/src/frontend_config.cpp
+--- a/runner/src/frontend_config.cpp
++++ b/runner/src/frontend_config.cpp
+@@ -919,6 +919,8 @@
+             options->game_name = *value;
+         if (const auto value = (*game)["app_name"].value<std::string>())
+             options->app_name = *value;
++        if (const auto value = (*game)["display_name"].value<std::string>())
++            options->display_name = *value;
+         if (const auto value = (*game)["sha1"].value<std::string>()) {
+             const bool invalid_length = value->size() != 40u;
+             const bool invalid_character = std::any_of(

@@ -1,4 +1,11 @@
-# DQ9Recompiled (local fork)
+# Starflight (local fork of DQ9Recompiled)
+
+The project is named **Starflight** since 2026-12-19: the repo, releases, app,
+window title and installer. These keep the old name `DQ9Extended` on purpose:
+the executable (the Windows updater restarts it by name), the data folder
+(`app_name`: players' saves), the online `game_name` (lobbies match on it) and
+the bundle and installer ids. Never create a repo named `Jiplay/DQ9Recompiled`
+again: v0.1.x finds updates through GitHub's redirect from it.
 
 A static recompilation of Dragon Quest IX (Europe, YDQP) on ndsrecomp
 (`ext/ndsrecomp`) that builds **DQ9 Extended** (see below). `dq9.nds` in the
@@ -24,7 +31,7 @@ handy for a quick `-fsyntax-only` check.
   PATH.
 - `python3.13 scripts/build.py` builds `./DQ9Extended`.
 - `python3.13 scripts/build.py --package DQ9Extended-local` also makes
-  `DQ9Extended.app` (replacing the one there) and
+  `Starflight.app` (replacing the one there) and
   `pkg/DQ9Extended-local.dmg`.
 - `build.py` applies `patches/<prefix>*.patch` to the submodules and stops if
   one no longer applies. When upstream ndsrecomp carries a fix, move its
@@ -34,7 +41,7 @@ handy for a quick `-fsyntax-only` check.
 ## Git
 
 - `origin` is upstream (birabittoh): never push there. Push only to `fork`
-  (git@github.com:Jiplay/DQ9Recompiled.git). Local `main` tracks
+  (git@github.com:Jiplay/Starflight.git). Local `main` tracks
   `origin/main`, so always `git push fork main`.
 - One branch: `main` is the DQ9 Extended build (`extended-build` was merged
   into it on 2026-12-16 and is no longer worked on). Merging `origin/main`
@@ -45,7 +52,8 @@ handy for a quick `-fsyntax-only` check.
   a plain `git add` + commit once swept them in.
 - Updating from upstream: back up the save first, stash the submodules'
   local changes, `git merge origin/main`, `git submodule update --init`, pop
-  the stashes, rebuild.
+  the stashes, `python3.13 scripts/versions.py --update` (the DQ9Recompiled
+  version the game shows; put it in the README's table too), rebuild.
 
 ## The player's save
 
@@ -83,8 +91,9 @@ at; the README's "DQ9 Extended" section shows it (CI checks they agree) and
 a weekly workflow opens a `dq9-extended` issue when Extended moves on.
 
 Releases: a `v*` tag on `main` runs the fork's Release workflow
-(Windows, macOS; `DQ9Extended-<tag>-<platform>` assets, which the app
-updates itself from, plus `DQ9Extended-<tag>-win-amd64-setup.exe` from
+(Windows, macOS; `Starflight-<tag>-<platform>` assets, which the app
+updates itself from, copies named `DQ9Extended-...` for v0.1.x, plus
+`Starflight-<tag>-win-amd64-setup.exe` from
 `scripts/windows-installer.iss`); a tag with a hyphen (`v0.1.0-rc1`) only builds
 artifacts. CI reads the Europe ROM from the private repo
 `Jiplay/DQ9Recompiled-assets` (release `rom`, secret `ASSETS_TOKEN`) and

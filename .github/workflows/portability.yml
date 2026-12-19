@@ -13,6 +13,9 @@ on:
       - 'config/hooks/**'
       - '.claude/skills/**'
       - 'config/extended.toml'
+      - 'config/recompiled.toml'
+      - 'res/lang/**'
+      - 'scripts/versions.py'
       - 'patches/**'
       - 'tools/**'
       - 'requirements.txt'
@@ -66,6 +69,8 @@ jobs:
         shell: bash
         run: |
           python scripts/gen-lang.py
+          python scripts/versions.py
+          python scripts/versions.py --check-readme
           python scripts/gen-map-names.py
           python -c "import sys; sys.path.insert(0, 'scripts'); import build; build.write_ja_plan_inc()"
 

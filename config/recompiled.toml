@@ -1,0 +1,11 @@
+# The DQ9Recompiled (upstream) this repo is merged up to: shown in the game
+# (Options > Versions), the README and the release notes. After merging
+# origin/main run `python scripts/versions.py --update`, which rewrites the
+# three values from git. Upstream's tags are not on the fork, so CI cannot
+# work them out itself.
+
+[recompiled]
+repo = "birabittoh/DQ9Recompiled"
+version = "v1.1.4"  # upstream's newest release in this repo
+commits = 44        # upstream commits merged after that release
+commit = "d8ee27a"  # the last one

@@ -1,6 +1,10 @@
 [game]
-# Data directory name: settings, saves and savestates live there.
+# Data directory name: settings, saves and savestates live there. Not the
+# project's name any more (Starflight), but it must stay: players' saves are
+# in it.
 app_name = "DQ9Extended"
+# The window title and the Discord activity.
+display_name = "Starflight"
 # Shown before the ROM's own title can be read (the first-launch prompt).
 name = "Dragon Quest IX Extended"
 id = "YDQP"
@@ -150,7 +154,7 @@ link = "lan"
 # sign-in. Players see only the relay's address.
 [online]
 enabled = false
-game_name = "DQ9Extended"
+game_name = "DQ9Extended"  # must stay: lobbies only list the same name
 # lobby_name = "Marco's world"   # empty: "<your name>'s lobby"
 lobby_url = "ws://dq9.birabittoh.duckdns.org:80"  # required (with the port: sign-in uses it too); unset: no Netplay
 stun_server = "stun.l.google.com:19302"  # Online (direct) STUN server; unset: only Online (relay) is offered

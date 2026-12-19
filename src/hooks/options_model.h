@@ -17,6 +17,8 @@
 #include "lang.h"
 #include "title_hooks.h"
 #include "title_menu.h"
+#include "title_update.h"
+#include "versions.generated.h"
 
 namespace dq9::options {
 
@@ -92,7 +94,36 @@ inline bool IsCompanionAccount(const NdsTitleMenuRow& row) {
     return row.key == "companion.account" || row.key == "companion.cloud";
 }
 
+// The Versions page's rows, which only show their text (VersionRows).
+inline bool IsVersion(const NdsTitleMenuRow& row) {
+    return row.key.rfind("version.", 0) == 0;
+}
+
+// The page after the settings' own: the two projects this build joins
+// (scripts/versions.py), then the build itself, whose version the updater
+// compares and the title screen shows too.
+inline std::vector<NdsTitleMenuRow> VersionRows() {
+    const std::string build = nds_title_update_status().current_version;
+    const struct { const char* key; const char* label; std::string value; } kRows[] = {
+        {"version.recompiled", "Recompiled version", dq9::kRecompiledVersion},
+        {"version.extended", "Extended version", dq9::kExtendedVersion},
+        {"version.starflight", "Starflight version", build.empty() ? build : "v" + build},
+    };
+    std::vector<NdsTitleMenuRow> rows;
+    for (const auto& r : kRows) {
+        if (r.value.empty()) continue;  // a build with no version stamped
+        NdsTitleMenuRow row;
+        row.key = r.key;
+        row.section = "Versions";
+        row.label = r.label;
+        row.value_text = r.value;
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
 inline bool Hidden(const NdsTitleMenuRow& row) {
+    if (IsVersion(row)) return false;
     // Not shown: System (Resume and Quit) and, of Netplay, everything the
     // game does itself: hosting follows the Rapportal, joining is the game's
     // own host list, and the lobby is named after the host.
@@ -146,6 +177,7 @@ inline bool Locked(const NdsTitleMenuRow& row) {
 //   Quality of life  intros, text speed, quest limit, Zoom, last used
 //             spells, abilities and items first, camera rotation, autosave
 //   Multipliers  battle damage, EXP, gold and drops
+//   Versions  last: VersionRows, not settings
 // Only the category changes: the keys, and so settings.toml, stay as they
 // are. A row not named here (System, or one added later) comes after these
 // in the runtime menu's order, in the page PageSection picks; Hidden() runs
@@ -376,6 +408,9 @@ inline std::string RowText(const Model& model, const Row& row) {
     case Row::Kind::Category:
         return Text("cat_" + Slug(row.section), PageName(row.section));
     case Row::Kind::Item:
+        if (IsVersion(row.item))
+            return Text(Slug(row.item.key), row.item.label) + ": " +
+                   row.item.value_text;
         if (IsNetplayAccount(row.item)) return AccountText(row.item.label);
         if (IsCompanionAccount(row.item)) return CompanionText(row.item.label);
         if (row.item.type == NdsTitleMenuRowType::Action)
@@ -474,7 +509,10 @@ inline std::vector<std::string> Wrap(const std::string& text, size_t line_chars,
 // model.tallest tell how many there are and how tall the tallest is.
 inline void BuildRows(Model& model, size_t max_rows, bool back = true) {
     model.rows.clear();
-    const std::vector<NdsTitleMenuRow> all = Arranged(nds_title_menu_rows());
+    std::vector<NdsTitleMenuRow> all = Arranged(nds_title_menu_rows());
+    // Not before the frontend has published its own.
+    if (!all.empty())
+        for (NdsTitleMenuRow& row : VersionRows()) all.push_back(std::move(row));
     // A value the frontend now reports needs no override any more.
     for (const NdsTitleMenuRow& row : all) {
         const auto it = model.pending.find(row.key);
