@@ -1,0 +1,21 @@
+diff --git a/runner/src/main.cpp b/runner/src/main.cpp
+--- a/runner/src/main.cpp
++++ b/runner/src/main.cpp
+@@ -2867,6 +2867,17 @@
+         const bool save_ok = nds_io_flush_cartridge_save();
+         const bool firmware_ok = nds_io_flush_firmware_save();
+         write_coverage_manifest();
++        // Once the saves are written, and while every static is still alive:
++        // from an atexit handler these threads outlive any static first made
++        // after the handler was registered, and locking a destroyed mutex
++        // aborts. The handlers stay for the early exits; a second stop does
++        // nothing.
++#if NDS_COMPANION
++        nds_companion_stop();
++#endif
++#if NDS_ONLINE
++        nds_online_stop();
++#endif
+         return rc != 0 ? rc : (save_ok && firmware_ok && guest_profile_ok) ? 0 : 1;
+     }
+ 
